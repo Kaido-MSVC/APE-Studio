@@ -1,7 +1,7 @@
 include(FetchContent)
 
 # Slint 固定為 v1.19.1。啟用 Skia 渲染器：backdrop-blur 目前只有 Skia 支援
-# （規格第 3 節「官方標準配置」的唯一例外）。
+# （規格第 3 節「官方標準配置」的唯一例外）。femtovg 維持官方預設（開啟），作為備援渲染器。
 set(SLINT_FEATURE_RENDERER_SKIA ON CACHE BOOL "" FORCE)
 
 FetchContent_Declare(
@@ -14,20 +14,34 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(Slint)
 
-add_executable(ape-gui WIN32
+set(APE_GUI_SOURCES
     src/main.cpp
+    src/settings.cpp
+    src/renderer.cpp
+    src/cover_image.cpp
+    src/queue_controller.cpp
+    src/tag_controller.cpp
+    src/info_controller.cpp
     src/win32_dialogs.cpp
     src/win32_backdrop.cpp
     src/win32_drop_target.cpp)
+
+add_executable(ape-gui WIN32 ${APE_GUI_SOURCES})
 slint_target_sources(ape-gui ui/main.slint)
 
-target_link_libraries(ape-gui PRIVATE Slint::Slint APEStudio::core ole32 shell32 dwmapi)
-target_compile_definitions(ape-gui PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+# 三語系：與 CLI 共用 lang/<語言>/LC_MESSAGES/ape-studio.po（Slint bundled translations）。
+# 不使用預設的翻譯 context，讓同一個 msgid 在 .slint 與 C++ 共用一筆翻譯。
+set_target_properties(ape-gui PROPERTIES
+    SLINT_BUNDLE_TRANSLATIONS "${APE_LANG_DIR}"
+    SLINT_TRANSLATION_DOMAIN "ape-studio"
+    SLINT_NO_DEFAULT_TRANSLATION_CONTEXT ON)
+
+target_link_libraries(ape-gui PRIVATE Slint::Slint APEStudio::core ole32 shell32 dwmapi windowscodecs)
+target_compile_definitions(ape-gui PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
+    APE_STUDIO_VERSION="${PROJECT_VERSION}")
 target_compile_options(ape-gui PRIVATE /permissive- /utf-8)
 # /W4 只套用自有原始檔；slint_target_sources 產生的 C++ 維持預設警告等級
-set_source_files_properties(
-    src/main.cpp src/win32_dialogs.cpp src/win32_backdrop.cpp src/win32_drop_target.cpp
-    PROPERTIES COMPILE_OPTIONS /W4)
+set_source_files_properties(${APE_GUI_SOURCES} PROPERTIES COMPILE_OPTIONS /W4)
 set_target_properties(ape-gui PROPERTIES
     OUTPUT_NAME ape-studio
     RUNTIME_OUTPUT_DIRECTORY "${APE_STUDIO_BIN_DIR}")

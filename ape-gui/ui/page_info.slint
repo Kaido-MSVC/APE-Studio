@@ -1,0 +1,62 @@
+import { Button, ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Info } from "globals.slint";
+import { Panel, PageHeader, Secondary, BodyText, Notice } from "widgets.slint";
+
+export component InfoPage inherits VerticalLayout {
+    spacing: Theme.gap;
+
+    HorizontalLayout {
+        spacing: Theme.gap;
+        PageHeader {
+            horizontal-stretch: 1;
+            title: @tr("Audio information");
+            subtitle: Info.file != "" ? Info.file : @tr("Open or drag an APE or APL file to see its format, size and tag summary.");
+        }
+        VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: start;
+            Button {
+                text: @tr("Open file…");
+                icon: @image-url("icons/folder-open.svg");
+                colorize-icon: true;
+                enabled: !Info.busy;
+                clicked => { Info.open-file(); }
+            }
+        }
+    }
+
+    if Info.error != "": Notice {
+        error: true;
+        text: Info.error;
+    }
+
+    Panel {
+        vertical-stretch: 1;
+        if Info.rows.length == 0: Secondary {
+            text: Info.busy ? @tr("Reading…") : @tr("No file is open.");
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if Info.rows.length > 0: ListView {
+            for row in Info.rows: HorizontalLayout {
+                padding-left: Theme.gap;
+                padding-right: Theme.gap;
+                height: 36px;
+                spacing: Theme.gap;
+                Secondary {
+                    width: 200px;
+                    text: row.label;
+                    vertical-alignment: center;
+                    font-size: Theme.font-body;
+                }
+                BodyText {
+                    horizontal-stretch: 1;
+                    text: row.value;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+}

@@ -20,7 +20,11 @@ set(APE_STUDIO_BIN_DIR "${CMAKE_BINARY_DIR}/bin")
 option(APE_STUDIO_BUILD_GUI "建置 Slint GUI（需要 Rust 工具鏈）" ON)
 option(APE_STUDIO_BUILD_TESTS "建置測試與比對工具" ON)
 
+# 三語系翻譯（GUI 與 CLI 共用）：lang/<語言>/LC_MESSAGES/ape-studio.po
+set(APE_LANG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lang")
+
 add_subdirectory(third_party)
+add_subdirectory(tools)
 add_subdirectory(ape-core)
 add_subdirectory(ape-cli)
 

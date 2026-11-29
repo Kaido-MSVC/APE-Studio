@@ -4,3 +4,6 @@
 /.vscode/
 CMakeUserPresets.json
 *.user
+
+# 本機作業進度（不納入版本控制）
+/作業進度.md

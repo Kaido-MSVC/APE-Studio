@@ -1,0 +1,66 @@
+import { AboutSlint, ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { App, Settings } from "globals.slint";
+import { Panel, PageHeader, SectionTitle, Secondary, BodyText } from "widgets.slint";
+
+export component AboutPage inherits VerticalLayout {
+    spacing: Theme.gap;
+
+    PageHeader {
+        title: @tr("About and licenses");
+    }
+
+    ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            spacing: Theme.gap;
+            padding-right: 12px;
+
+            Panel {
+                VerticalLayout {
+                    padding: Theme.gap;
+                    spacing: 6px;
+                    Text {
+                        text: "APE Studio";
+                        color: Theme.text;
+                        font-size: 20px;
+                        font-weight: 600;
+                    }
+                    BodyText { text: @tr("Version {}", App.version); }
+                    Secondary { text: @tr("Monkey's Audio SDK {}", App.sdk-version); }
+                    Secondary { text: @tr("Renderer: {}", Settings.renderer-active); }
+                }
+            }
+
+            Panel {
+                VerticalLayout {
+                    padding: Theme.gap;
+                    spacing: 10px;
+                    SectionTitle { text: @tr("Licenses"); }
+                    BodyText {
+                        text: @tr("APE Studio's own code is released under the MIT License.");
+                        wrap: word-wrap;
+                    }
+                    BodyText {
+                        text: @tr("Monkey's Audio SDK, copyright Matthew T. Ashland, is used under the 3-clause BSD license.");
+                        wrap: word-wrap;
+                    }
+                    BodyText {
+                        text: @tr("The user interface is built with Slint under the Slint Royalty-free License.");
+                        wrap: word-wrap;
+                    }
+                    Secondary {
+                        text: @tr("Full license texts are in THIRD_PARTY_NOTICES.txt and the licenses folder next to the program.");
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            // Slint Royalty-free License 要求的標示（規格 11.1）：官方 AboutSlint 元件，不自行繪製
+            Panel {
+                height: 220px;
+                AboutSlint { }
+            }
+        }
+    }
+}

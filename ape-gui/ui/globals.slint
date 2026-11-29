@@ -1,0 +1,132 @@
+// GUI 與 C++ 之間的狀態與動作。邏輯與資料來源都在 C++（ape-core），.slint 只負責顯示與轉發操作。
+
+export enum Page { queue, tags, info, settings, about }
+export enum JobMode { encode, decode, convert, verify }
+export enum ItemState { pending, running, done, skipped, failed, invalid, cancelled }
+
+export struct QueueItem {
+    name: string,
+    folder: string,
+    state: ItemState,
+    progress: float,     // 0～1
+    detail: string,      // 錯誤訊息或輸出檔
+    selected: bool,
+}
+
+export global App {
+    in-out property <Page> page: Page.queue;
+    // 檔案總管拖放（Win32 IDropTarget）進入視窗時為 true
+    in property <bool> external-drag;
+    in property <string> version;
+    in property <string> sdk-version;
+}
+
+export global Queue {
+    in-out property <JobMode> mode: JobMode.encode;
+    in-out property <int> level: 1;            // 0 fast … 4 insane
+    in-out property <int> verify-mode: 1;      // 0 quick、1 full
+    in-out property <bool> custom-output;
+    in property <string> output-folder;
+    in-out property <int> overwrite: 0;        // 0 fail、1 skip、2 rename、3 overwrite
+    in-out property <bool> recursive: true;
+
+    in property <[QueueItem]> items;
+    in property <bool> running;
+    in property <bool> cancelling;
+    in property <float> overall-progress;
+    in property <int> done-count;
+    in property <int> failed-count;
+    in property <int> total-count;
+    in property <bool> finished;               // 最近一次批次已完成（可開啟輸出資料夾）
+    in property <string> notice;               // 一次性的提示（例如略過重複項目）
+    in property <string> plan;                 // 平行工作數 × 執行緒數
+
+    callback add-files();
+    callback add-folder();
+    callback choose-output();
+    callback toggle-select(int);
+    callback remove-selected();
+    callback clear();
+    callback start();
+    callback cancel();
+    callback open-output();
+    callback options-changed();
+}
+
+export struct TagRow {
+    name: string,
+    value: string,       // 多值以「; 」分隔
+    binary: bool,        // 二進位欄位只能刪除，不能編輯
+    info: string,        // 二進位欄位的說明（大小）
+    read-only: bool,
+}
+
+export global Tags {
+    in property <string> file;
+    in property <bool> loaded;
+    in property <bool> busy;
+    in property <[TagRow]> rows;
+    in property <bool> has-id3v1;
+    in property <bool> corrupt;
+    in property <bool> blocked;                // 標籤範圍異常，不允許寫入
+    in property <bool> dirty;
+    in property <image> cover;
+    in property <bool> has-cover;
+    in property <string> cover-info;
+    in-out property <int> cover-slot: 0;       // 0 front（SDK 標準）、1 back（業界慣例）
+    in property <string> cuesheet-info;
+    in property <bool> has-cuesheet;
+    in-out property <int> cue-encoding: 0;     // 0 auto、1 utf8、2 ansi、3 cp932、4 cp936、5 cp949、6 cp950
+    in-out property <bool> keep-id3v1;
+    in property <string> message;
+    in property <bool> message-is-error;
+
+    callback open-file();
+    callback edit-name(int, string);
+    callback edit-value(int, string);
+    callback remove-row(int);
+    callback add-row();
+    callback cover-slot-changed();
+    callback set-cover();
+    callback export-cover();
+    callback remove-cover();
+    callback import-cue();
+    callback export-cue();
+    callback remove-cue();
+    callback save();
+    callback revert();
+}
+
+export struct InfoRow {
+    label: string,
+    value: string,
+}
+
+export global Info {
+    in property <string> file;
+    in property <[InfoRow]> rows;
+    in property <string> error;
+    in property <bool> busy;
+    callback open-file();
+}
+
+export global Settings {
+    in-out property <int> theme: 0;            // 0 跟隨系統、1 淺色、2 深色
+    in-out property <int> transparency: 0;     // 0 毛玻璃、1 系統 Mica、2 關閉透明
+    in-out property <int> renderer: 0;         // 0 自動、1 Skia、2 femtovg
+    in-out property <int> language: 0;         // 0 跟隨系統、1 繁體中文、2 English、3 日本語
+    in-out property <int> jobs: 0;             // 0 自動
+    in-out property <int> threads: 1;
+    in-out property <bool> open-output-when-done: true;
+
+    // 狀態（C++ 寫入）
+    in property <string> renderer-active;      // 例如 "Skia (D3D12)"
+    in property <int> renderer-reason: 0;      // 0 無、1 上次啟動失敗、2 D3D12 無法使用、3 手動指定
+    in property <bool> retry-requested;
+    in property <int> transparency-reason: 0;  // 0 無、1 系統關閉透明效果、2 Mica 套用失敗、3 femtovg 不支援模糊
+    in property <string> data-folder;
+    in property <int> logical-processors;
+
+    callback changed();
+    callback retry-skia();
+}

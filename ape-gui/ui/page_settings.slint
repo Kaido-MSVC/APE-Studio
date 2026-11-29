@@ -1,0 +1,164 @@
+import { Button, ComboBox, CheckBox, SpinBox, ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Settings } from "globals.slint";
+import { Panel, PageHeader, SectionTitle, Secondary, BodyText, Notice } from "widgets.slint";
+
+component SettingRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> hint;
+    spacing: Theme.gap;
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        spacing: 2px;
+        BodyText { text: root.label; }
+        if root.hint != "": Secondary {
+            text: root.hint;
+            wrap: word-wrap;
+        }
+    }
+    @children
+}
+
+export component SettingsPage inherits VerticalLayout {
+    spacing: Theme.gap;
+
+    PageHeader {
+        title: @tr("Settings");
+    }
+
+    ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            spacing: Theme.gap;
+            padding-right: 12px;
+
+            Panel {
+                VerticalLayout {
+                    padding: Theme.gap;
+                    spacing: 14px;
+                    SectionTitle { text: @tr("Appearance"); }
+                    SettingRow {
+                        label: @tr("Color theme");
+                        ComboBox {
+                            width: 220px;
+                            model: [@tr("Follow the system"), @tr("Light"), @tr("Dark")];
+                            current-index <=> Settings.theme;
+                            selected => { Settings.changed(); }
+                        }
+                    }
+                    SettingRow {
+                        label: @tr("Transparency");
+                        hint: @tr("Frosted glass blurs the window background. System Mica uses the Windows material instead.");
+                        ComboBox {
+                            width: 220px;
+                            model: [@tr("Frosted glass"), @tr("System Mica"), @tr("Off")];
+                            current-index <=> Settings.transparency;
+                            selected => { Settings.changed(); }
+                        }
+                    }
+                    if Settings.transparency-reason != 0: Notice {
+                        text: Settings.transparency-reason == 1 ? @tr("Transparency effects are turned off in Windows, so a solid background is used.")
+                            : Settings.transparency-reason == 2 ? @tr("System Mica could not be applied, so a solid background is used.")
+                            : @tr("The femtovg renderer cannot blur, so frosted glass uses a semi-transparent background without blur.");
+                    }
+                    SettingRow {
+                        label: @tr("Language");
+                        ComboBox {
+                            width: 220px;
+                            // 語言名稱以各自的語言顯示，不翻譯
+                            model: [@tr("Follow the system"), "繁體中文", "English", "日本語"];
+                            current-index <=> Settings.language;
+                            selected => { Settings.changed(); }
+                        }
+                    }
+                }
+            }
+
+            Panel {
+                VerticalLayout {
+                    padding: Theme.gap;
+                    spacing: 14px;
+                    SectionTitle { text: @tr("Rendering"); }
+                    SettingRow {
+                        label: @tr("Renderer");
+                        hint: @tr("Currently using {}. Changes take effect the next time APE Studio starts.", Settings.renderer-active);
+                        ComboBox {
+                            width: 220px;
+                            model: [@tr("Automatic"), "Skia (D3D12)", "femtovg (OpenGL)"];
+                            current-index <=> Settings.renderer;
+                            selected => { Settings.changed(); }
+                        }
+                    }
+                    if Settings.renderer-reason == 1: HorizontalLayout {
+                        spacing: Theme.gap;
+                        Notice {
+                            horizontal-stretch: 1;
+                            text: Settings.retry-requested
+                                ? @tr("Skia will be tried again the next time APE Studio starts.")
+                                : @tr("The last start failed, so femtovg is used instead.");
+                        }
+                        if !Settings.retry-requested: VerticalLayout {
+                            alignment: center;
+                            Button {
+                                text: @tr("Retry Skia");
+                                clicked => { Settings.retry-skia(); }
+                            }
+                        }
+                    }
+                    if Settings.renderer-reason == 2: Notice {
+                        text: @tr("Direct3D 12 is not available on this computer, so femtovg is used instead.");
+                    }
+                }
+            }
+
+            Panel {
+                VerticalLayout {
+                    padding: Theme.gap;
+                    spacing: 14px;
+                    SectionTitle { text: @tr("Processing"); }
+                    SettingRow {
+                        label: @tr("Files processed at the same time");
+                        hint: @tr("0 means automatic. Files x threads never exceeds the {} logical processors.", Settings.logical-processors);
+                        SpinBox {
+                            width: 140px;
+                            minimum: 0;
+                            maximum: 64;
+                            value <=> Settings.jobs;
+                            edited => { Settings.changed(); }
+                        }
+                    }
+                    SettingRow {
+                        label: @tr("Encoder threads per file");
+                        SpinBox {
+                            width: 140px;
+                            minimum: 1;
+                            maximum: 32;
+                            value <=> Settings.threads;
+                            edited => { Settings.changed(); }
+                        }
+                    }
+                    SettingRow {
+                        label: @tr("Open the output folder when a batch finishes");
+                        CheckBox {
+                            checked <=> Settings.open-output-when-done;
+                            toggled => { Settings.changed(); }
+                        }
+                    }
+                }
+            }
+
+            Panel {
+                VerticalLayout {
+                    padding: Theme.gap;
+                    spacing: 6px;
+                    SectionTitle { text: @tr("Data"); }
+                    Secondary {
+                        text: @tr("Settings are stored in {}", Settings.data-folder);
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+}

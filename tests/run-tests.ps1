@@ -31,13 +31,14 @@ function Check([bool] $condition, [string] $what) {
     else { Write-Host "FAIL  $what" -ForegroundColor Red; $script:failures++ }
 }
 
+# 一律指定 --lang zh-TW：部分檢查比對繁體中文的輸出文字，不受系統語言影響
 function Invoke-Cli {
-    $output = & $cli @args 2>&1 | ForEach-Object { "$_" }
+    $output = & $cli @args --lang zh-TW 2>&1 | ForEach-Object { "$_" }
     [pscustomobject]@{ Exit = $LASTEXITCODE; Text = ($output -join "`n") }
 }
 
 function Invoke-CliJson {
-    $output = & $cli @args --json 2>$null
+    $output = & $cli @args --lang zh-TW --json 2>$null
     [pscustomobject]@{ Exit = $LASTEXITCODE; Json = (($output -join "`n") | ConvertFrom-Json) }
 }
 
@@ -465,6 +466,16 @@ Check ((Invoke-Cli bogus).Exit -eq 2) "未知子命令回報參數錯誤"
 Check ((Invoke-Cli help encode).Exit -eq 0) "help encode"
 $v = Invoke-CliJson version
 Check ($v.Exit -eq 0 -and $v.Json.sdk_version -eq "13.50") "version --json"
+
+# --- 多語系（與 GUI 共用翻譯表） ---------------------------------------------
+foreach ($case in @(@("en", "Usage: ape-studio-cli"), @("zh-TW", "用法：ape-studio-cli"), @("ja", "使い方：ape-studio-cli"))) {
+    $text = (& $cli help --lang $case[0] 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    Check ($text -match [regex]::Escape($case[1])) "--lang $($case[0]) 的說明文字"
+}
+$r = & $cli info (Join-Path $src "不存在.ape") --lang ja --json | ConvertFrom-Json
+Check ($r.language -eq "ja" -and $r.results[0].error.id -eq "input_not_found" -and $r.results[0].error.message -match "入力ファイルが見つかりません") "JSON 訊息依語言翻譯，id 維持英文"
+& $cli help --lang xx *> $null
+Check ($LASTEXITCODE -eq 2) "未知語言回報參數錯誤"
 
 Write-Host ""
 Write-Host "交叉驗證工具：$macLabel"

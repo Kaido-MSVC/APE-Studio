@@ -1,0 +1,252 @@
+import { Button, ComboBox, CheckBox, LineEdit, ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Tags, TagRow } from "globals.slint";
+import { Panel, PageHeader, SectionTitle, Secondary, BodyText, Notice } from "widgets.slint";
+
+component FieldRow inherits HorizontalLayout {
+    in property <TagRow> field;
+    in property <int> index;
+    spacing: Theme.gap-small;
+    padding-right: 4px;
+    height: 40px;
+
+    if !root.field.binary: LineEdit {
+        width: 180px;
+        text: root.field.name;
+        enabled: !root.field.read-only && !Tags.busy;
+        placeholder-text: @tr("Field name");
+        edited(text) => { Tags.edit-name(root.index, text); }
+    }
+    if !root.field.binary: LineEdit {
+        horizontal-stretch: 1;
+        text: root.field.value;
+        enabled: !root.field.read-only && !Tags.busy;
+        placeholder-text: @tr("Value (separate multiple values with ;)");
+        edited(text) => { Tags.edit-value(root.index, text); }
+    }
+    if root.field.binary: BodyText {
+        width: 180px;
+        text: root.field.name;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if root.field.binary: Secondary {
+        horizontal-stretch: 1;
+        text: root.field.info;
+        vertical-alignment: center;
+    }
+    Button {
+        icon: @image-url("icons/remove.svg");
+        colorize-icon: true;
+        enabled: !root.field.read-only && !Tags.busy;
+        accessible-label: @tr("Remove field");
+        clicked => { Tags.remove-row(root.index); }
+    }
+}
+
+export component TagsPage inherits VerticalLayout {
+    spacing: Theme.gap;
+
+    HorizontalLayout {
+        spacing: Theme.gap;
+        PageHeader {
+            horizontal-stretch: 1;
+            title: @tr("Tags");
+            subtitle: Tags.file != "" ? Tags.file : @tr("Open an APE or APL file to edit its APEv2 tag, cover art and cue sheet.");
+        }
+        VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: start;
+            Button {
+                text: @tr("Open file…");
+                icon: @image-url("icons/folder-open.svg");
+                colorize-icon: true;
+                enabled: !Tags.busy;
+                clicked => { Tags.open-file(); }
+            }
+        }
+    }
+
+    if Tags.blocked: Notice {
+        error: true;
+        text: @tr("The tag size in this file is invalid. Writing is disabled so the audio data is not damaged.");
+    }
+    if Tags.corrupt && !Tags.blocked: Notice {
+        text: @tr("The tag is damaged; only some fields could be read. Saving replaces the tag with the fields shown here.");
+    }
+    if Tags.has-id3v1: Notice {
+        text: Tags.keep-id3v1
+            ? @tr("This file also has an ID3v1 tag. It will be kept as it is.")
+            : @tr("This file also has an ID3v1 tag. Saving merges its fields into APEv2 and removes the ID3v1 tag.");
+    }
+
+    HorizontalLayout {
+        vertical-stretch: 1;
+        spacing: Theme.gap;
+
+        Panel {
+            horizontal-stretch: 1;
+            VerticalLayout {
+                padding: Theme.gap;
+                spacing: 12px;
+                HorizontalLayout {
+                    SectionTitle { text: @tr("Fields"); vertical-alignment: center; }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button {
+                        text: @tr("Add field");
+                        enabled: Tags.loaded && !Tags.busy && !Tags.blocked;
+                        clicked => { Tags.add-row(); }
+                    }
+                }
+                if !Tags.loaded: Secondary {
+                    vertical-stretch: 1;
+                    text: Tags.busy ? @tr("Loading…") : @tr("No file is open.");
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+                if Tags.loaded && Tags.rows.length == 0: Secondary {
+                    vertical-stretch: 1;
+                    text: @tr("This file has no tag fields yet. Use Add field to create one.");
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+                if Tags.loaded && Tags.rows.length > 0: ListView {
+                    vertical-stretch: 1;
+                    for row[index] in Tags.rows: FieldRow {
+                        field: row;
+                        index: index;
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            width: 300px;
+            spacing: Theme.gap;
+
+            Panel {
+                VerticalLayout {
+                    padding: Theme.gap;
+                    spacing: 12px;
+                    SectionTitle { text: @tr("Cover art"); }
+                    ComboBox {
+                        model: [@tr("Front cover (standard)"), @tr("Back cover (common convention)")];
+                        current-index <=> Tags.cover-slot;
+                        enabled: Tags.loaded && !Tags.busy;
+                        selected => { Tags.cover-slot-changed(); }
+                    }
+                    Rectangle {
+                        height: 150px;
+                        border-radius: Theme.radius-small;
+                        background: Theme.hover;
+                        clip: true;
+                        if Tags.has-cover: Image {
+                            width: parent.width;
+                            height: parent.height;
+                            source: Tags.cover;
+                            image-fit: contain;
+                            accessible-role: image;
+                            accessible-label: @tr("Cover art preview");
+                        }
+                        if !Tags.has-cover: Image {
+                            source: @image-url("icons/image.svg");
+                            width: 40px;
+                            height: 40px;
+                            colorize: Theme.text-faint;
+                        }
+                    }
+                    Secondary { text: Tags.cover-info; }
+                    HorizontalLayout {
+                        spacing: Theme.gap-small;
+                        Button {
+                            text: @tr("Set…");
+                            enabled: Tags.loaded && !Tags.busy && !Tags.blocked;
+                            clicked => { Tags.set-cover(); }
+                        }
+                        Button {
+                            text: @tr("Export…");
+                            enabled: Tags.has-cover && !Tags.busy;
+                            clicked => { Tags.export-cover(); }
+                        }
+                        Button {
+                            text: @tr("Remove");
+                            enabled: Tags.has-cover && !Tags.busy && !Tags.blocked;
+                            clicked => { Tags.remove-cover(); }
+                        }
+                    }
+                }
+            }
+
+            Panel {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    padding: Theme.gap;
+                    spacing: 12px;
+                    alignment: start;
+                    SectionTitle { text: @tr("Cue sheet"); }
+                    Secondary {
+                        text: Tags.cuesheet-info;
+                        wrap: word-wrap;
+                    }
+                    ComboBox {
+                        model: [@tr("Import encoding: detect"), "UTF-8", @tr("System ANSI code page"), "Shift_JIS (932)", "GBK (936)", "EUC-KR (949)", "Big5 (950)"];
+                        current-index <=> Tags.cue-encoding;
+                        enabled: Tags.loaded && !Tags.busy;
+                        accessible-label: @tr("Encoding when importing");
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.gap-small;
+                        Button {
+                            text: @tr("Import…");
+                            enabled: Tags.loaded && !Tags.busy && !Tags.blocked;
+                            clicked => { Tags.import-cue(); }
+                        }
+                        Button {
+                            text: @tr("Export…");
+                            enabled: Tags.has-cuesheet && !Tags.busy;
+                            clicked => { Tags.export-cue(); }
+                        }
+                        Button {
+                            text: @tr("Remove");
+                            enabled: Tags.has-cuesheet && !Tags.busy && !Tags.blocked;
+                            clicked => { Tags.remove-cue(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Panel {
+        HorizontalLayout {
+            padding: 12px;
+            padding-left: Theme.gap;
+            spacing: Theme.gap;
+            if Tags.has-id3v1: CheckBox {
+                text: @tr("Keep the ID3v1 tag");
+                checked <=> Tags.keep-id3v1;
+                enabled: !Tags.busy;
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: Tags.message != "" ? Tags.message : Tags.dirty ? @tr("Unsaved changes") : "";
+                color: Tags.message-is-error ? Theme.danger : Theme.text-secondary;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Button {
+                text: @tr("Revert");
+                enabled: Tags.dirty && !Tags.busy;
+                clicked => { Tags.revert(); }
+            }
+            Button {
+                text: @tr("Save");
+                primary: true;
+                enabled: Tags.loaded && Tags.dirty && !Tags.busy && !Tags.blocked;
+                clicked => { Tags.save(); }
+            }
+        }
+    }
+}

@@ -1,0 +1,311 @@
+import { Button, ComboBox, CheckBox, LineEdit, ListView, ProgressIndicator } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Queue, JobMode, ItemState, QueueItem } from "globals.slint";
+import { Panel, PageHeader, SectionTitle, Secondary, BodyText, StateBadge, ProgressLine, Notice } from "widgets.slint";
+
+component ModeButton inherits Button {
+    in property <JobMode> value: JobMode.decode;
+    checkable: true;
+    checked: Queue.mode == root.value;
+    enabled: !Queue.running;
+    clicked => {
+        Queue.mode = root.value;
+        Queue.options-changed();
+    }
+}
+
+component FieldLabel inherits Text {
+    color: Theme.text-secondary;
+    font-size: Theme.font-small;
+    vertical-alignment: center;
+}
+
+component QueueRow inherits Rectangle {
+    in property <QueueItem> item;
+    in property <int> index;
+
+    height: 56px;
+    border-radius: Theme.radius-small;
+    background: root.item.selected ? Theme.selection : touch.has-hover ? Theme.hover : transparent;
+    animate background { duration: 150ms; }
+    accessible-role: list-item;
+    accessible-label: root.item.name;
+    accessible-item-selected: root.item.selected;
+    accessible-action-default => { Queue.toggle-select(root.index); }
+
+    touch := TouchArea {
+        enabled: !Queue.running;
+        clicked => { Queue.toggle-select(root.index); }
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            BodyText {
+                text: root.item.name;
+                overflow: elide;
+            }
+            Secondary {
+                text: root.item.detail != "" ? root.item.detail : root.item.folder;
+                color: root.item.state == ItemState.failed || root.item.state == ItemState.invalid ? Theme.danger : Theme.text-secondary;
+            }
+            if root.item.state == ItemState.running: ProgressLine {
+                progress: root.item.progress;
+            }
+        }
+        StateBadge {
+            y: (parent.height - self.height) / 2;
+            state: root.item.state;
+        }
+    }
+}
+
+export component QueuePage inherits VerticalLayout {
+    spacing: Theme.gap;
+
+    property <string> title:
+        Queue.mode == JobMode.encode ? @tr("Encode to APE")
+        : Queue.mode == JobMode.decode ? @tr("Decode APE")
+        : Queue.mode == JobMode.convert ? @tr("Convert APE")
+        : @tr("Verify APE");
+    property <string> subtitle:
+        Queue.mode == JobMode.encode ? @tr("WAV, AIFF, W64, SND or CAF to Monkey's Audio, lossless")
+        : Queue.mode == JobMode.decode ? @tr("Restore the original audio file, byte for byte")
+        : Queue.mode == JobMode.convert ? @tr("Recompress APE files at another level; tags are kept")
+        : @tr("Check that APE files decode correctly; nothing is written");
+    property <bool> has-output: Queue.mode != JobMode.verify;
+    property <bool> has-level: Queue.mode == JobMode.encode || Queue.mode == JobMode.convert;
+
+    HorizontalLayout {
+        spacing: Theme.gap;
+        PageHeader {
+            horizontal-stretch: 1;
+            title: root.title;
+            subtitle: root.subtitle;
+        }
+        VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: start;
+            HorizontalLayout {
+                spacing: 4px;
+                ModeButton { text: @tr("Encode"); value: JobMode.encode; }
+                ModeButton { text: @tr("Decode"); value: JobMode.decode; }
+                ModeButton { text: @tr("Convert"); value: JobMode.convert; }
+                ModeButton { text: @tr("Verify"); value: JobMode.verify; }
+            }
+        }
+    }
+
+    // 選項：主畫面直接顯示操作模式、壓縮等級與輸出位置（規格 6.2）
+    Panel {
+        VerticalLayout {
+            padding: Theme.gap;
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: Theme.gap;
+                if root.has-level: VerticalLayout {
+                    spacing: 4px;
+                    FieldLabel { text: @tr("Compression level"); }
+                    ComboBox {
+                        model: [@tr("Fast"), @tr("Normal"), @tr("High"), @tr("Extra High"), @tr("Insane")];
+                        current-index <=> Queue.level;
+                        enabled: !Queue.running;
+                        selected => { Queue.options-changed(); }
+                    }
+                }
+                if Queue.mode == JobMode.verify: VerticalLayout {
+                    spacing: 4px;
+                    FieldLabel { text: @tr("Verification"); }
+                    ComboBox {
+                        model: [@tr("Quick (MD5)"), @tr("Full decode")];
+                        current-index <=> Queue.verify-mode;
+                        enabled: !Queue.running;
+                        selected => { Queue.options-changed(); }
+                    }
+                }
+                if root.has-output: VerticalLayout {
+                    spacing: 4px;
+                    FieldLabel { text: @tr("If the output file exists"); }
+                    ComboBox {
+                        model: [@tr("Stop and report"), @tr("Skip"), @tr("Rename with a number"), @tr("Overwrite")];
+                        current-index <=> Queue.overwrite;
+                        enabled: !Queue.running;
+                        selected => { Queue.options-changed(); }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            if root.has-output: VerticalLayout {
+                spacing: 4px;
+                FieldLabel { text: @tr("Output location"); }
+                HorizontalLayout {
+                    spacing: Theme.gap-small;
+                    ComboBox {
+                        width: 220px;
+                        model: [@tr("Next to each source file"), @tr("A folder I choose")];
+                        current-index: Queue.custom-output ? 1 : 0;
+                        enabled: !Queue.running;
+                        selected => {
+                            Queue.custom-output = self.current-index == 1;
+                            Queue.options-changed();
+                        }
+                    }
+                    if Queue.custom-output: LineEdit {
+                        horizontal-stretch: 1;
+                        read-only: true;
+                        text: Queue.output-folder;
+                        placeholder-text: @tr("No folder chosen");
+                    }
+                    if Queue.custom-output: Button {
+                        text: @tr("Browse…");
+                        enabled: !Queue.running;
+                        clicked => { Queue.choose-output(); }
+                    }
+                    if !Queue.custom-output: Rectangle { horizontal-stretch: 1; }
+                }
+            }
+        }
+    }
+
+    // 佇列
+    Panel {
+        vertical-stretch: 1;
+        VerticalLayout {
+            padding: Theme.gap;
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: Theme.gap-small;
+                Button {
+                    text: @tr("Add files…");
+                    icon: @image-url("icons/file-add.svg");
+                    colorize-icon: true;
+                    enabled: !Queue.running;
+                    clicked => { Queue.add-files(); }
+                }
+                Button {
+                    text: @tr("Add folder…");
+                    icon: @image-url("icons/folder-add.svg");
+                    colorize-icon: true;
+                    enabled: !Queue.running;
+                    clicked => { Queue.add-folder(); }
+                }
+                CheckBox {
+                    text: @tr("Include subfolders");
+                    checked <=> Queue.recursive;
+                    enabled: !Queue.running;
+                    toggled => { Queue.options-changed(); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Button {
+                    text: @tr("Remove selected");
+                    icon: @image-url("icons/remove.svg");
+                    colorize-icon: true;
+                    enabled: !Queue.running && Queue.total-count > 0;
+                    clicked => { Queue.remove-selected(); }
+                }
+                Button {
+                    text: @tr("Clear");
+                    icon: @image-url("icons/clear.svg");
+                    colorize-icon: true;
+                    enabled: !Queue.running && Queue.total-count > 0;
+                    clicked => { Queue.clear(); }
+                }
+            }
+
+            if Queue.notice != "": Notice { text: Queue.notice; }
+
+            if Queue.items.length == 0: Rectangle {
+                vertical-stretch: 1;
+                min-height: 160px;
+                border-radius: Theme.radius-small;
+                border-width: 1px;
+                border-color: Theme.text-faint;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: Theme.gap-small;
+                    Image {
+                        source: @image-url("icons/drop.svg");
+                        height: 40px;
+                        colorize: Theme.text-faint;
+                    }
+                    Text {
+                        text: Queue.mode == JobMode.encode
+                            ? @tr("Drag WAV, AIFF, W64, SND or CAF files or folders here")
+                            : @tr("Drag APE files or folders here");
+                        color: Theme.text;
+                        font-size: Theme.font-body;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: @tr("or use Add files and Add folder. Duplicates are skipped automatically.");
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-small;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+            if Queue.items.length > 0: ListView {
+                vertical-stretch: 1;
+                min-height: 160px;
+                for item[index] in Queue.items: QueueRow {
+                    item: item;
+                    index: index;
+                }
+            }
+        }
+    }
+
+    // 整體進度與開始／取消
+    Panel {
+        HorizontalLayout {
+            padding: Theme.gap;
+            spacing: Theme.gap;
+            VerticalLayout {
+                alignment: center;
+                spacing: 6px;
+                horizontal-stretch: 1;
+                HorizontalLayout {
+                    spacing: Theme.gap-small;
+                    BodyText {
+                        text: Queue.total-count == 0 ? @tr("The queue is empty")
+                            : Queue.cancelling ? @tr("Cancelling…")
+                            : @tr("{0} of {1} done", Queue.done-count, Queue.total-count);
+                        font-weight: 600;
+                    }
+                    if Queue.failed-count > 0: Text {
+                        text: @tr("{} failed", Queue.failed-count);
+                        color: Theme.danger;
+                        font-size: Theme.font-body;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Secondary { text: Queue.plan; }
+                }
+                ProgressIndicator {
+                    progress: Queue.overall-progress;
+                }
+            }
+            Button {
+                text: @tr("Open output folder");
+                icon: @image-url("icons/folder-open.svg");
+                colorize-icon: true;
+                enabled: Queue.finished && !Queue.running && Queue.mode != JobMode.verify;
+                clicked => { Queue.open-output(); }
+            }
+            if !Queue.running: Button {
+                text: Queue.mode == JobMode.verify ? @tr("Start verifying") : @tr("Start");
+                primary: true;
+                enabled: Queue.total-count > 0 && (!Queue.custom-output || Queue.output-folder != "" || Queue.mode == JobMode.verify);
+                clicked => { Queue.start(); }
+            }
+            if Queue.running: Button {
+                text: @tr("Cancel");
+                enabled: !Queue.cancelling;
+                clicked => { Queue.cancel(); }
+            }
+        }
+    }
+}

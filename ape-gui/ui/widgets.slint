@@ -1,0 +1,167 @@
+import { Theme, Material } from "theme.slint";
+import { ItemState } from "globals.slint";
+
+// 內容面板：毛玻璃（Skia backdrop-blur）、半透明或不透明，依 Theme.material
+export component Panel inherits Rectangle {
+    border-radius: Theme.radius;
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.panel-border;
+    backdrop-blur: Theme.blur;
+    drop-shadow-color: Theme.material == Material.opaque ? (Theme.dark ? #00000050 : #0000001a) : transparent;
+    drop-shadow-blur: 12px;
+    drop-shadow-offset-y: 2px;
+    clip: true;
+
+    // 外緣細線：淺色玻璃在亮背景上仍看得出邊界
+    Rectangle {
+        border-radius: parent.border-radius;
+        border-width: 1px;
+        border-color: Theme.panel-edge;
+    }
+    @children
+}
+
+export component SectionTitle inherits Text {
+    color: Theme.text;
+    font-size: Theme.font-section;
+    font-weight: 600;
+}
+
+export component Secondary inherits Text {
+    color: Theme.text-secondary;
+    font-size: Theme.font-small;
+    overflow: elide;
+}
+
+export component BodyText inherits Text {
+    color: Theme.text;
+    font-size: Theme.font-body;
+}
+
+export component PageHeader inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+    spacing: 2px;
+    Text {
+        text: root.title;
+        color: Theme.text;
+        font-size: Theme.font-title;
+        font-weight: 600;
+    }
+    if root.subtitle != "": Text {
+        text: root.subtitle;
+        color: Theme.text-secondary;
+        font-size: Theme.font-body;
+        wrap: word-wrap;
+    }
+}
+
+// 側邊欄導覽項目
+export component NavItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> selected;
+    callback clicked();
+
+    height: 40px;
+    border-radius: Theme.radius-small;
+    background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.hover : transparent;
+    animate background { duration: 150ms; }
+    accessible-role: tab;
+    accessible-label: root.label;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        Image {
+            source: root.icon;
+            width: 20px;
+            height: 20px;
+            y: (parent.height - self.height) / 2;
+            colorize: root.selected ? Theme.accent : Theme.text-secondary;
+        }
+        Text {
+            text: root.label;
+            vertical-alignment: center;
+            color: root.selected ? Theme.text : Theme.text-secondary;
+            font-size: Theme.font-body;
+            font-weight: root.selected ? 600 : 400;
+            overflow: elide;
+        }
+    }
+}
+
+// 佇列項目狀態標籤：文字一律搭配顏色，不只靠顏色辨識
+export component StateBadge inherits Rectangle {
+    in property <ItemState> state;
+    property <color> tone:
+        state == ItemState.done ? Theme.success
+        : state == ItemState.failed || state == ItemState.invalid ? Theme.danger
+        : state == ItemState.running ? Theme.accent
+        : state == ItemState.skipped || state == ItemState.cancelled ? Theme.warning
+        : Theme.text-faint;
+    property <string> label:
+        state == ItemState.pending ? @tr("Waiting")
+        : state == ItemState.running ? @tr("Working")
+        : state == ItemState.done ? @tr("Done")
+        : state == ItemState.skipped ? @tr("Skipped")
+        : state == ItemState.failed ? @tr("Failed")
+        : state == ItemState.invalid ? @tr("Damaged")
+        : @tr("Cancelled");
+
+    height: 22px;
+    width: label-text.preferred-width + 16px;
+    border-radius: 11px;
+    background: tone.with-alpha(0.14);
+    label-text := Text {
+        text: root.label;
+        color: root.tone;
+        font-size: Theme.font-small;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// 細進度條（佇列項目內）
+export component ProgressLine inherits Rectangle {
+    in property <float> progress;
+    in property <color> tone: Theme.accent;
+    height: 3px;
+    border-radius: 1.5px;
+    background: Theme.hover;
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.progress, 0, 1);
+        border-radius: parent.border-radius;
+        background: root.tone;
+        animate width { duration: 120ms; }
+    }
+}
+
+// 提示列（警告或資訊），文字可換行
+export component Notice inherits Rectangle {
+    in property <string> text;
+    in property <bool> error;
+    border-radius: Theme.radius-small;
+    background: root.error ? Theme.danger.with-alpha(0.12) : Theme.notice-background;
+    HorizontalLayout {
+        padding: 10px;
+        padding-left: 12px;
+        Text {
+            text: root.text;
+            color: root.error ? Theme.danger : Theme.text;
+            font-size: Theme.font-small;
+            wrap: word-wrap;
+            vertical-alignment: center;
+        }
+    }
+}

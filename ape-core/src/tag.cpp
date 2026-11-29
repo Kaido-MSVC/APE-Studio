@@ -1,4 +1,5 @@
 #include "ape/tag.h"
+#include "ape/i18n.h"
 
 // Monkey's Audio SDK
 #include "All.h"
@@ -256,7 +257,7 @@ std::optional<Error> check_writable(const fs::path& file)
             return make_error(APE_ERROR_OPENING_FILE_IN_USE, path_to_utf8(file));
         if (error == ERROR_ACCESS_DENIED)
             return make_error(APE_ERROR_UAC_PERMISSION, path_to_utf8(file));
-        return make_error(APE_ERROR_IO_WRITE, std::format("Win32 錯誤 {}", error));
+        return make_error(APE_ERROR_IO_WRITE, trf("Win32 error {}", error));
     }
     CloseHandle(handle);
     return std::nullopt;
@@ -346,14 +347,14 @@ std::string_view field_type_name(FieldType type)
 std::optional<Error> validate_field_name(std::string_view name)
 {
     if (name.size() < 2 || name.size() > 255)
-        return make_error(errc::invalid_field_name, std::format("「{}」長度須為 2～255 字元", name));
+        return make_error(errc::invalid_field_name, trf("\"{}\" must be 2 to 255 characters long", name));
     for (const char c : name) {
         if (c < 0x20 || c > 0x7E)
-            return make_error(errc::invalid_field_name, std::format("「{}」只能使用 ASCII 可列印字元", name));
+            return make_error(errc::invalid_field_name, trf("\"{}\" may only contain printable ASCII characters", name));
     }
     for (const std::string_view reserved : {"ID3", "TAG", "OggS", "MP+"}) {
         if (iequals(name, reserved))
-            return make_error(errc::invalid_field_name, std::format("「{}」是 APEv2 保留名稱", name));
+            return make_error(errc::invalid_field_name, trf("\"{}\" is a reserved APEv2 name", name));
     }
     return std::nullopt;
 }
@@ -529,7 +530,7 @@ std::expected<TagWriteResult, Error> write_tags(const fs::path& file, const TagE
         if (edit.keep_id3v1) {
             const auto size = static_cast<std::int64_t>(fs::file_size(file));
             if (!write_tail(file, size, layout->id3.data(), layout->id3.size()))
-                return std::unexpected(make_error(errc::tag_write, "無法附加回 ID3v1"));
+                return std::unexpected(make_error(errc::tag_write, std::string(tr("Cannot append the ID3v1 tag back"))));
         } else {
             result.id3v1_removed = true;
         }
@@ -544,7 +545,7 @@ std::expected<std::vector<unsigned char>, Error> make_cover_value(const fs::path
     if (ec)
         return std::unexpected(make_error(errc::input_not_found, path_to_utf8(image)));
     if (size == 0 || static_cast<std::int64_t>(size) > kMaxCoverBytes)
-        return std::unexpected(make_error(errc::invalid_image, "圖片大小須為 1 位元組～64 MB"));
+        return std::unexpected(make_error(errc::invalid_image, std::string(tr("The image must be between 1 byte and 64 MB"))));
     auto data = read_range(image, 0, static_cast<std::int64_t>(size));
     if (!data)
         return std::unexpected(make_error(APE_ERROR_IO_READ, path_to_utf8(image)));
@@ -566,7 +567,7 @@ std::expected<std::vector<unsigned char>, Error> make_cover_value(const fs::path
     else if (starts({'R', 'I', 'F', 'F'}) && starts({'W', 'E', 'B', 'P'}, 8))
         extension = ".webp";
     else
-        return std::unexpected(make_error(errc::invalid_image, "只支援 JPEG、PNG、GIF、BMP、WebP"));
+        return std::unexpected(make_error(errc::invalid_image, std::string(tr("Only JPEG, PNG, GIF, BMP and WebP are supported"))));
 
     std::vector<unsigned char> value(extension.begin(), extension.end());
     value.push_back(0);
@@ -578,12 +579,12 @@ std::expected<CoverImage, Error> parse_cover_value(const std::vector<unsigned ch
 {
     const auto nul = std::ranges::find(value, 0);
     if (nul == value.end() || std::distance(value.begin(), nul) > 512)
-        return std::unexpected(make_error(errc::invalid_image, "封面欄位格式不正確"));
+        return std::unexpected(make_error(errc::invalid_image, std::string(tr("The cover field is malformed"))));
 
     CoverImage cover;
     cover.data.assign(nul + 1, value.end());
     if (cover.data.empty())
-        return std::unexpected(make_error(errc::invalid_image, "封面欄位沒有圖片資料"));
+        return std::unexpected(make_error(errc::invalid_image, std::string(tr("The cover field contains no image data"))));
 
     // 前段為副檔名（新格式）或檔名（舊格式），取最後一個點之後的部分
     const std::string prefix(value.begin(), nul);
@@ -624,7 +625,7 @@ std::expected<CueText, Error> read_cue_file(const fs::path& cue, CueEncoding enc
     if (ec)
         return std::unexpected(make_error(errc::input_not_found, path_to_utf8(cue)));
     if (static_cast<std::int64_t>(size) > kMaxCueBytes)
-        return std::unexpected(make_error(errc::cue_decode, "CUE 檔超過 16 MB"));
+        return std::unexpected(make_error(errc::cue_decode, std::string(tr("The CUE file is larger than 16 MB"))));
     const auto bytes = size > 0 ? read_range(cue, 0, static_cast<std::int64_t>(size))
                                 : std::optional<std::vector<unsigned char>>(std::in_place);
     if (!bytes)
@@ -675,7 +676,7 @@ std::expected<CueText, Error> read_cue_file(const fs::path& cue, CueEncoding enc
     if (!wide)
         return std::unexpected(make_error(errc::cue_decode, result.encoding));
     if (wide->find(L'\0') != std::wstring::npos)
-        return std::unexpected(make_error(errc::cue_decode, "內容含 NUL 字元"));
+        return std::unexpected(make_error(errc::cue_decode, std::string(tr("The content contains NUL characters"))));
     result.utf8 = to_utf8(*wide);
     return result;
 }

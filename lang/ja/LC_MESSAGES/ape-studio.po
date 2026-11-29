@@ -1,0 +1,1072 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ja\n"
+
+msgid "                          Default: next to the input file."
+msgstr "                          省略時は入力ファイルと同じ場所に出力します。"
+
+msgid "                          Jobs x threads never exceeds the logical processors; jobs are reduced if needed"
+msgstr "                          並列数 × スレッド数は論理プロセッサ数を超えません。超える場合は並列数を減らします"
+
+msgid "                          Required for convert."
+msgstr "                          convert では必須です。"
+
+msgid "       These fields come from ID3v1 and will be converted to APEv2 when written"
+msgstr "      以下のフィールドは ID3v1 のもので、書き込み時に APEv2 に変換されます"
+
+msgid "       Warning: the tag is damaged; only some fields may have been read"
+msgstr "      警告：タグが破損しているため、一部のフィールドしか読み取れていない可能性があります"
+
+msgid "      Note: the ID3v1 tag was removed (its fields were merged into APEv2); add --keep-id3v1 to keep it"
+msgstr "      注意：ID3v1 タグを削除しました（内容は APEv2 に統合済み）。残す場合は --keep-id3v1 を指定してください"
+
+msgid "  --cover <image>               Set Cover Art (front) (standard SDK field)"
+msgstr "  --cover <画像>                Cover Art (front) を設定（SDK の標準フィールド）"
+
+msgid "  --cover-back <image>          Set Cover Art (back) (common convention)"
+msgstr "  --cover-back <画像>           Cover Art (back) を設定（一般的な慣例）"
+
+msgid "  --cover-field <name>=<image>  Set a cover under another name"
+msgstr "  --cover-field <名前>=<画像>   別の名前でカバーを設定"
+
+msgid "  --cue-encoding <encoding>     auto (default), utf8, ansi, cp<code page> (for example cp932)"
+msgstr "  --cue-encoding <文字コード>   auto（既定）、utf8、ansi、cp<コードページ>（例：cp932）"
+
+msgid "  --cuesheet <file.cue>         Import a .cue file into the Cuesheet field"
+msgstr "  --cuesheet <ファイル.cue>     .cue を Cuesheet フィールドに取り込む"
+
+msgid "  --field <name>                Field to export with export-cover (default Cover Art (front))"
+msgstr "  --field <名前>                export-cover で書き出すフィールド（既定 Cover Art (front)）"
+
+msgid "  --field <name>=<value>        Set a text field; repeat a name for a multi-value field"
+msgstr "  --field <名前>=<値>           テキストフィールドを設定。同じ名前を繰り返すと複数値になります"
+
+msgid "  --json                  Print the result as JSON (UTF-8, to standard output)"
+msgstr "  --json                  結果を JSON で出力（UTF-8、標準出力）"
+
+msgid "  --keep-id3v1                  Keep the ID3v1 tag (removed by default, with a notice)"
+msgstr "  --keep-id3v1                  ID3v1 タグを残す（既定では削除し、結果に表示します）"
+
+msgid "  --mode <mode>           full (default, full decode), quick (MD5; old files fall back to full)"
+msgstr "  --mode <モード>         full（既定、完全デコード）、quick（MD5。古いファイルは full に切り替え）"
+
+msgid "  --overwrite <policy>          fail (default), overwrite, skip, rename"
+msgstr "  --overwrite <動作>            fail（既定）、overwrite、skip、rename"
+
+msgid "  --overwrite <policy>    fail (default), overwrite, skip, rename"
+msgstr "  --overwrite <動作>      fail（既定）、overwrite、skip、rename"
+
+msgid "  --remove <name>               Remove a field"
+msgstr "  --remove <名前>               フィールドを削除"
+
+msgid "  -j, --jobs <count>      Number of files processed at the same time (default: automatic)"
+msgstr "  -j, --jobs <数>         同時に処理するファイル数（既定：自動）"
+
+msgid "  -l, --level <level>     fast, normal (default), high, extra-high, insane"
+msgstr "  -l, --level <レベル>    fast、normal（既定）、high、extra-high、insane"
+
+msgid "  -o, --output <path>           Output file (default: next to the APE file)"
+msgstr "  -o, --output <パス>           出力ファイル（既定：APE ファイルと同じ場所）"
+
+msgid "  -o, --output <path>     Output file (single input file) or output folder."
+msgstr "  -o, --output <パス>     出力ファイル（入力が 1 つの場合）または出力フォルダー。"
+
+msgid "  -r, --recursive         Include subfolders of input folders"
+msgstr "  -r, --recursive         入力フォルダーのサブフォルダーも含める"
+
+msgid "  -t, --threads <count>   SDK threads per file (default 1, up to 32)"
+msgstr "  -t, --threads <数>      ファイルごとの SDK スレッド数（既定 1、最大 32）"
+
+msgid "  clear          Remove all APE tag fields"
+msgstr "  clear          APE タグのフィールドをすべて削除"
+
+msgid "  convert  Recompress APE or change the compression level (keeps tags)"
+msgstr "  convert  APE を再圧縮または圧縮レベルを変更（タグは保持）"
+
+msgid "  decode   Restore APE to the original container format"
+msgstr "  decode   APE を元のコンテナ形式に復元"
+
+msgid "  encode   Convert uncompressed audio (WAV, AIFF, W64, SND, CAF) to APE"
+msgstr "  encode   非圧縮オーディオ（WAV、AIFF、W64、SND、CAF）を APE に変換"
+
+msgid "  export-cover   Export the cover image (one file only)"
+msgstr "  export-cover   カバー画像を書き出す（1 ファイルのみ）"
+
+msgid "  export-cue     Export the Cuesheet field as .cue (UTF-8 with BOM, one file only)"
+msgstr "  export-cue     Cuesheet フィールドを .cue に書き出す（BOM 付き UTF-8、1 ファイルのみ）"
+
+msgid "  help     Show help (help <command> shows the options of that command)"
+msgstr "  help     ヘルプを表示（help <コマンド> でそのコマンドのオプションを表示）"
+
+msgid "  info     Show APE file information"
+msgstr "  info     APE ファイルの情報を表示"
+
+msgid "  set            Add, change or remove fields (written in one step)"
+msgstr "  set            フィールドを追加・変更・削除（まとめて書き込み）"
+
+msgid "  show           Show tags"
+msgstr "  show           タグを表示"
+
+msgid "  tag      Read, edit and remove APEv2 tags, cover art and cue sheets"
+msgstr "  tag      APEv2 タグ、カバー、キューシートの読み取り・編集・削除"
+
+msgid "  verify   Verify the integrity of APE files"
+msgstr "  verify   APE ファイルの整合性を検証"
+
+msgid "  version  Show the version"
+msgstr "  version  バージョンを表示"
+
+msgid "  {0} (read-only): {1}"
+msgstr "  {0}（読み取り専用）：{1}"
+
+msgid "  {0}: {1}"
+msgstr "  {0}：{1}"
+
+msgid " (full verify)"
+msgstr "（完全検証）"
+
+msgid " (quick verify)"
+msgstr "（高速検証）"
+
+msgid " -> {}"
+msgstr " -> {}"
+
+msgid "(binary, {0} bytes, {1} image)"
+msgstr "（バイナリ、{0} バイト、{1} 画像）"
+
+msgid "(binary, {} bytes)"
+msgstr "（バイナリ、{} バイト）"
+
+msgid "(multi-line text, {} bytes)"
+msgstr "（複数行テキスト、{} バイト）"
+
+msgid "0 means automatic. Files x threads never exceeds the {} logical processors."
+msgstr "0 は自動です。ファイル数 × スレッド数が論理プロセッサ数（{}）を超えることはありません。"
+
+msgid ": {0} (code {1})"
+msgstr "：{0}（コード {1}）"
+
+msgid "A folder I choose"
+msgstr "指定したフォルダー"
+
+msgid "APE Studio CLI {0} (Monkey's Audio SDK {1})"
+msgstr "APE Studio CLI {0}（Monkey's Audio SDK {1}）"
+
+msgid "APE Studio's own code is released under the MIT License."
+msgstr "APE Studio 独自のコードは MIT ライセンスで公開されています。"
+
+msgid "About"
+msgstr "このアプリについて"
+
+msgid "About and licenses"
+msgstr "このアプリとライセンス"
+
+msgid "Actions:"
+msgstr "操作："
+
+msgid "Add field"
+msgstr "フィールドを追加"
+
+msgid "Add files…"
+msgstr "ファイルを追加…"
+
+msgid "Add folder…"
+msgstr "フォルダーを追加…"
+
+msgid "All files"
+msgstr "すべてのファイル"
+
+msgid "Already in the target format version and compression level"
+msgstr "すでに目的の形式バージョンと圧縮レベルです"
+
+msgid "Appearance"
+msgstr "外観"
+
+msgid "Audio files"
+msgstr "オーディオファイル"
+
+msgid "Audio information"
+msgstr "オーディオ情報"
+
+msgid "Automatic"
+msgstr "自動"
+
+msgid "Back cover (common convention)"
+msgstr "裏表紙（一般的な慣例）"
+
+msgid "Binary data, {} bytes"
+msgstr "バイナリデータ、{} バイト"
+
+msgid "Bit depth"
+msgstr "ビット深度"
+
+msgid "Bit depth:          {} bit"
+msgstr "ビット深度          {} bit"
+
+msgid "Bit depth:          {} bit (floating point)"
+msgstr "ビット深度          {} bit（浮動小数点）"
+
+msgid "Bitrate"
+msgstr "ビットレート"
+
+msgid "Bitrate:            {} kbps"
+msgstr "ビットレート        {} kbps"
+
+msgid "Browse…"
+msgstr "参照…"
+
+msgid "Cancel"
+msgstr "キャンセル"
+
+msgid "Cancelled"
+msgstr "キャンセル済み"
+
+msgid "Cancelling…"
+msgstr "キャンセルしています…"
+
+msgid "Cannot append the ID3v1 tag back"
+msgstr "ID3v1 タグを書き戻せません"
+
+msgid "Cannot create or use the output folder"
+msgstr "出力フォルダーを作成または使用できません"
+
+msgid "Cannot create the output file"
+msgstr "出力ファイルを作成できません"
+
+msgid "Cannot finish the output file (rename failed)"
+msgstr "出力ファイルを完成できません（名前の変更に失敗）"
+
+msgid "Cannot initialize the decoder"
+msgstr "デコーダーを初期化できません"
+
+msgid "Cannot read the CUE file with the specified encoding"
+msgstr "指定した文字コードで CUE ファイルを読み取れません"
+
+msgid "Channels"
+msgstr "チャンネル数"
+
+msgid "Channels:           {}"
+msgstr "チャンネル数        {}"
+
+msgid "Check that APE files decode correctly; nothing is written"
+msgstr "APE ファイルが正しくデコードできるか確認します。ファイルは書き込みません"
+
+msgid "Checksum mismatch; the file may be damaged"
+msgstr "チェックサムが一致しません。ファイルが破損している可能性があります"
+
+msgid "Choose an output folder first."
+msgstr "先に出力フォルダーを選んでください。"
+
+msgid "Clear"
+msgstr "クリア"
+
+msgid "Color theme"
+msgstr "カラーテーマ"
+
+msgid "Commands:"
+msgstr "コマンド："
+
+msgid "Common options: -r (include subfolders), --json"
+msgstr "共通オプション：-r（サブフォルダーを含める）、--json"
+
+msgid "Compressed size"
+msgstr "圧縮後のサイズ"
+
+msgid "Compressed size:    {} bytes"
+msgstr "圧縮後のサイズ      {} バイト"
+
+msgid "Compression level"
+msgstr "圧縮レベル"
+
+msgid "Compression level:  {0} ({1})"
+msgstr "圧縮レベル          {0}（{1}）"
+
+msgid "Compression ratio"
+msgstr "圧縮率"
+
+msgid "Compression ratio:  {:.2f}%"
+msgstr "圧縮率              {:.2f}%"
+
+msgid "Convert"
+msgstr "変換"
+
+msgid "Convert APE"
+msgstr "APE を変換"
+
+msgid "Cover art"
+msgstr "カバー"
+
+msgid "Cover art preview"
+msgstr "カバーのプレビュー"
+
+msgid "Cue sheet"
+msgstr "キューシート"
+
+msgid "Cue sheets"
+msgstr "キューシート"
+
+msgid "Cuesheet read as {}"
+msgstr "Cuesheet を {} として読み込みました"
+
+msgid "Currently using {}. Changes take effect the next time APE Studio starts."
+msgstr "現在は {} を使用しています。変更は次回 APE Studio を起動したときに反映されます。"
+
+msgid "Damaged"
+msgstr "破損"
+
+msgid "Dark"
+msgstr "ダーク"
+
+msgid "Data"
+msgstr "データ"
+
+msgid "Decode"
+msgstr "デコード"
+
+msgid "Decode APE"
+msgstr "APE をデコード"
+
+msgid "Direct3D 12 is not available on this computer, so femtovg is used instead."
+msgstr "このコンピューターでは Direct3D 12 を使用できないため、femtovg を使用しています。"
+
+msgid "Done"
+msgstr "完了"
+
+msgid "Drag APE files or folders here"
+msgstr "APE ファイルまたはフォルダーをここにドラッグ"
+
+msgid "Drag WAV, AIFF, W64, SND or CAF files or folders here"
+msgstr "WAV、AIFF、W64、SND、CAF のファイルまたはフォルダーをここにドラッグ"
+
+msgid "Drop to add to the queue"
+msgstr "ドロップしてキューに追加"
+
+msgid "Drop to open in the tag editor"
+msgstr "ドロップしてタグエディターで開く"
+
+msgid "Drop to show information"
+msgstr "ドロップして情報を表示"
+
+msgid "Encode"
+msgstr "エンコード"
+
+msgid "Encode to APE"
+msgstr "APE にエンコード"
+
+msgid "Encoder threads per file"
+msgstr "ファイルごとのエンコードスレッド数"
+
+msgid "Encoder version"
+msgstr "エンコーダーのバージョン"
+
+msgid "Encoder version:    {}"
+msgstr "エンコーダー        {}"
+
+msgid "Encoding when importing"
+msgstr "取り込み時の文字コード"
+
+msgid "Error: cannot read the cover {0}: {1}"
+msgstr "エラー：カバー {0} を読み取れません：{1}"
+
+msgid "Error: cannot read {0}: {1}"
+msgstr "エラー：{0} を読み取れません：{1}"
+
+msgid "Error: cannot read {0}: {1} (code {2})"
+msgstr "エラー：{0} を読み取れません：{1}（コード {2}）"
+
+msgid "Error: no APE files to process were found"
+msgstr "エラー：処理できる APE ファイルが見つかりません"
+
+msgid "Error: no files to process were found"
+msgstr "エラー：処理できるファイルが見つかりません"
+
+msgid "Error: unknown command {} (run ape-studio-cli help for help)"
+msgstr "エラー：不明なコマンド {}（ape-studio-cli help でヘルプを表示）"
+
+msgid "Error: unknown language {} (use en, zh-TW, ja or system)"
+msgstr "エラー：不明な言語 {}（en、zh-TW、ja、system のいずれか）"
+
+msgid "Error: version only accepts --json"
+msgstr "エラー：version は --json のみ指定できます"
+
+msgid "Error: {0} (run ape-studio-cli help {1} for help)"
+msgstr "エラー：{0}（ape-studio-cli help {1} でヘルプを表示）"
+
+msgid "Error: {} (run ape-studio-cli help tag for help)"
+msgstr "エラー：{}（ape-studio-cli help tag でヘルプを表示）"
+
+msgid "Every field needs a name."
+msgstr "すべてのフィールドに名前が必要です。"
+
+msgid "Every item in the queue is already done. Clear the queue or add more files."
+msgstr "キューの項目はすべて完了しています。キューをクリアするか、ファイルを追加してください。"
+
+msgid "Exit codes: 0 success, 1 some items failed, 2 invalid arguments, 3 verification failed, 130 cancelled."
+msgstr "終了コード：0 成功、1 一部失敗、2 引数の誤り、3 検証失敗、130 キャンセル。"
+
+msgid "Export failed"
+msgstr "書き出しに失敗しました"
+
+msgid "Exported to {}"
+msgstr "{} に書き出しました"
+
+msgid "Export…"
+msgstr "書き出し…"
+
+msgid "Extra High"
+msgstr "Extra High"
+
+msgid "Failed"
+msgstr "失敗"
+
+msgid "Failed to decode a frame; the file may be damaged"
+msgstr "フレームのデコードに失敗しました。ファイルが破損している可能性があります"
+
+msgid "Failed to read the file"
+msgstr "ファイルの読み取りに失敗しました"
+
+msgid "Failed to write the file"
+msgstr "ファイルの書き込みに失敗しました"
+
+msgid "Failed to write the tag"
+msgstr "タグの書き込みに失敗しました"
+
+msgid "Fast"
+msgstr "Fast"
+
+msgid "Field name"
+msgstr "フィールド名"
+
+msgid "Field not found"
+msgstr "フィールドが見つかりません"
+
+msgid "Fields"
+msgstr "フィールド"
+
+msgid "File:               {}"
+msgstr "ファイル            {}"
+
+msgid "File:  {}"
+msgstr "ファイル  {}"
+
+msgid "Files processed at the same time"
+msgstr "同時に処理するファイル数"
+
+msgid "Follow the system"
+msgstr "システムに合わせる"
+
+msgid "Format version"
+msgstr "形式バージョン"
+
+msgid "Format version:     {}"
+msgstr "形式バージョン      {}"
+
+msgid "Front cover (standard)"
+msgstr "表紙（標準）"
+
+msgid "Frosted glass"
+msgstr "すりガラス"
+
+msgid "Frosted glass blurs the window background. System Mica uses the Windows material instead."
+msgstr "すりガラスはウィンドウの背景をぼかします。システム Mica は Windows のマテリアルを使います。"
+
+msgid "Full decode"
+msgstr "完全デコード"
+
+msgid "Full license texts are in THIRD_PARTY_NOTICES.txt and the licenses folder next to the program."
+msgstr "ライセンス全文はプログラムと同じ場所の THIRD_PARTY_NOTICES.txt と licenses フォルダーにあります。"
+
+msgid "Full verification passed"
+msgstr "完全検証に合格"
+
+msgid "Global option: --lang <language>  en, zh-TW, ja or system (default: follow the system)"
+msgstr "共通オプション：--lang <言語>  en、zh-TW、ja、system（既定：システムに合わせる）"
+
+msgid "High"
+msgstr "High"
+
+msgid "If the output file exists"
+msgstr "出力ファイルが存在する場合"
+
+msgid "Ignored {} unsupported items."
+msgstr "対応していない {} 個の項目を無視しました。"
+
+msgid "Image File= is {} bytes long; the limit is 259 bytes"
+msgstr "Image File= が {} バイトあり、上限の 259 バイトを超えています"
+
+msgid "Image File= must not be a network (UNC) or device path"
+msgstr "Image File= にネットワーク（UNC）パスやデバイスパスは指定できません"
+
+msgid "Images"
+msgstr "画像"
+
+msgid "Import encoding: detect"
+msgstr "取り込み時の文字コード：自動判定"
+
+msgid "Imported {0} as {1}. Save to write it to the file."
+msgstr "{0} を {1} として取り込みました。保存するとファイルに書き込まれます。"
+
+msgid "Import…"
+msgstr "取り込み…"
+
+msgid "Include subfolders"
+msgstr "サブフォルダーを含める"
+
+msgid "Information"
+msgstr "情報"
+
+msgid "Input file not found"
+msgstr "入力ファイルが見つかりません"
+
+msgid "Inputs can be files or folders; folders only include files with matching extensions, add -r to include subfolders."
+msgstr "入力にはファイルまたはフォルダーを指定できます。フォルダーは対応する拡張子のファイルのみ処理し、-r でサブフォルダーも含めます。"
+
+msgid "Insane"
+msgstr "Insane"
+
+msgid "Invalid field name"
+msgstr "フィールド名が正しくありません"
+
+msgid "Invalid function parameter"
+msgstr "関数の引数が正しくありません"
+
+msgid "Invalid input file"
+msgstr "入力ファイルが無効です"
+
+msgid "Invalid parameter"
+msgstr "引数が正しくありません"
+
+msgid "Keep the ID3v1 tag"
+msgstr "ID3v1 タグを残す"
+
+msgid "Language"
+msgstr "言語"
+
+msgid "Length"
+msgstr "長さ"
+
+msgid "Length:             {:.3f} s"
+msgstr "長さ                {:.3f} 秒"
+
+msgid "Licenses"
+msgstr "ライセンス"
+
+msgid "Light"
+msgstr "ライト"
+
+msgid "Loading…"
+msgstr "読み込み中…"
+
+msgid "Monkey's Audio SDK {}"
+msgstr "Monkey's Audio SDK {}"
+
+msgid "Monkey's Audio SDK, copyright Matthew T. Ashland, is used under the 3-clause BSD license."
+msgstr "Monkey's Audio SDK（著作権者 Matthew T. Ashland）は 3 条項 BSD ライセンスのもとで使用しています。"
+
+msgid "Monkey's Audio files"
+msgstr "Monkey's Audio ファイル"
+
+msgid "Next to each source file"
+msgstr "元のファイルと同じ場所"
+
+msgid "No cover art in this slot."
+msgstr "この欄にはカバーがありません。"
+
+msgid "No file is open."
+msgstr "ファイルが開かれていません。"
+
+msgid "No folder chosen"
+msgstr "フォルダーが選ばれていません"
+
+msgid "No input files were specified"
+msgstr "入力ファイルが指定されていません"
+
+msgid "No matching files were found."
+msgstr "該当するファイルが見つかりませんでした。"
+
+msgid "None"
+msgstr "なし"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Not an APE or APL file"
+msgstr "APE または APL ファイルではありません"
+
+msgid "Not enough memory"
+msgstr "メモリが不足しています"
+
+msgid "Not supported (full verification is used)"
+msgstr "非対応（完全検証を使用）"
+
+msgid "Off"
+msgstr "オフ"
+
+msgid "Only JPEG, PNG, GIF, BMP and WebP are supported"
+msgstr "JPEG、PNG、GIF、BMP、WebP のみ対応しています"
+
+msgid "Open an APE or APL file to edit its APEv2 tag, cover art and cue sheet."
+msgstr "APE または APL ファイルを開いて、APEv2 タグ、カバー、キューシートを編集します。"
+
+msgid "Open file…"
+msgstr "ファイルを開く…"
+
+msgid "Open or drag an APE or APL file to see its format, size and tag summary."
+msgstr "APE または APL ファイルを開くかドラッグすると、形式、サイズ、タグの概要を表示します。"
+
+msgid "Open output folder"
+msgstr "出力フォルダーを開く"
+
+msgid "Open the output folder when a batch finishes"
+msgstr "一括処理の完了後に出力フォルダーを開く"
+
+msgid "Option {} needs a value"
+msgstr "オプション {} には値が必要です"
+
+msgid "Options of export-cover and export-cue:"
+msgstr "export-cover と export-cue のオプション："
+
+msgid "Options of set (can be repeated):"
+msgstr "set のオプション（繰り返し指定可）："
+
+msgid "Options of set and clear:"
+msgstr "set と clear のオプション："
+
+msgid "Options:"
+msgstr "オプション："
+
+msgid "Original container"
+msgstr "元のコンテナ"
+
+msgid "Original container: {}"
+msgstr "元のコンテナ        {}"
+
+msgid "Original size"
+msgstr "元のサイズ"
+
+msgid "Original size:      {} bytes"
+msgstr "元のサイズ          {} バイト"
+
+msgid "Output location"
+msgstr "出力先"
+
+msgid "Overwrite"
+msgstr "上書き"
+
+msgid "Permission denied"
+msgstr "アクセスが拒否されました"
+
+msgid "Processing"
+msgstr "処理"
+
+msgid "Queue"
+msgstr "キュー"
+
+msgid "Quick (MD5)"
+msgstr "高速（MD5）"
+
+msgid "Quick verification"
+msgstr "高速検証"
+
+msgid "Quick verification passed"
+msgstr "高速検証に合格"
+
+msgid "Reading…"
+msgstr "読み取り中…"
+
+msgid "Recompress APE files at another level; tags are kept"
+msgstr "APE ファイルを別のレベルで再圧縮します。タグは保持されます"
+
+msgid "Remove"
+msgstr "削除"
+
+msgid "Remove field"
+msgstr "フィールドを削除"
+
+msgid "Remove selected"
+msgstr "選択項目を削除"
+
+msgid "Rename with a number"
+msgstr "番号を付けて名前を変更"
+
+msgid "Renderer"
+msgstr "レンダラー"
+
+msgid "Renderer: {}"
+msgstr "レンダラー：{}"
+
+msgid "Rendering"
+msgstr "描画"
+
+msgid "Restore the original audio file, byte for byte"
+msgstr "元のオーディオファイルをバイト単位で復元します"
+
+msgid "Retry Skia"
+msgstr "Skia を再試行"
+
+msgid "Revert"
+msgstr "元に戻す"
+
+msgid "Sample rate"
+msgstr "サンプリングレート"
+
+msgid "Sample rate:        {} Hz"
+msgstr "サンプリングレート  {} Hz"
+
+msgid "Save"
+msgstr "保存"
+
+msgid "Saved."
+msgstr "保存しました。"
+
+msgid "Saved. The ID3v1 tag was removed and its fields were merged into APEv2."
+msgstr "保存しました。ID3v1 タグを削除し、その内容を APEv2 に統合しました。"
+
+msgid "Settings"
+msgstr "設定"
+
+msgid "Settings are stored in {}"
+msgstr "設定の保存先：{}"
+
+msgid "Set…"
+msgstr "設定…"
+
+msgid "Skia will be tried again the next time APE Studio starts."
+msgstr "次回 APE Studio を起動したときに Skia を再試行します。"
+
+msgid "Skip"
+msgstr "スキップ"
+
+msgid "Skipped"
+msgstr "スキップ"
+
+msgid "Skipped {} duplicate items."
+msgstr "重複する {} 個の項目をスキップしました。"
+
+msgid "Start"
+msgstr "開始"
+
+msgid "Start verifying"
+msgstr "検証を開始"
+
+msgid "Stop and report"
+msgstr "停止して報告"
+
+msgid "Success"
+msgstr "成功"
+
+msgid "Supported"
+msgstr "対応"
+
+msgid "System ANSI code page"
+msgstr "システムの ANSI コードページ"
+
+msgid "System Mica"
+msgstr "システム Mica"
+
+msgid "System Mica could not be applied, so a solid background is used."
+msgstr "システム Mica を適用できなかったため、不透明な背景を使用しています。"
+
+msgid "Tags"
+msgstr "タグ"
+
+msgid "Tags:               {0} ({1} fields)"
+msgstr "タグ                {0}（{1} フィールド）"
+
+msgid "Tags:               {0} ({1} fields, damaged)"
+msgstr "タグ                {0}（{1} フィールド、破損）"
+
+msgid "Tags:  {0} ({1} bytes)"
+msgstr "タグ  {0}（{1} バイト）"
+
+msgid "The APL file path is longer than 259 characters"
+msgstr "APL ファイルのパスが 259 文字を超えています"
+
+msgid "The APL link file is invalid or contains a path that is not allowed"
+msgstr "APL リンクファイルが無効か、許可されていないパスを含んでいます"
+
+msgid "The CUE file is larger than 16 MB"
+msgstr "CUE ファイルが 16 MB を超えています"
+
+msgid "The content contains NUL characters"
+msgstr "内容に NUL 文字が含まれています"
+
+msgid "The cover field contains no image data"
+msgstr "カバーのフィールドに画像データがありません"
+
+msgid "The cover field is malformed"
+msgstr "カバーのフィールドの形式が正しくありません"
+
+msgid "The cover will be removed when you save."
+msgstr "保存するとカバーが削除されます。"
+
+msgid "The cue sheet will be removed when you save."
+msgstr "保存するとキューシートが削除されます。"
+
+msgid "The femtovg renderer cannot blur, so frosted glass uses a semi-transparent background without blur."
+msgstr "femtovg レンダラーはぼかしに対応していないため、すりガラスはぼかしのない半透明の背景になります。"
+
+msgid "The field \"{}\" appears more than once."
+msgstr "フィールド「{}」が重複しています。"
+
+msgid "The field is read-only"
+msgstr "フィールドは読み取り専用です"
+
+msgid "The file is in use by another program"
+msgstr "ファイルは別のプログラムで使用中です"
+
+msgid "The file is read-only"
+msgstr "ファイルは読み取り専用です"
+
+msgid "The image must be between 1 byte and 64 MB"
+msgstr "画像のサイズは 1 バイト～64 MB にしてください"
+
+msgid "The input file is too large"
+msgstr "入力ファイルが大きすぎます"
+
+msgid "The input file is too small"
+msgstr "入力ファイルが小さすぎます"
+
+msgid "The last start failed, so femtovg is used instead."
+msgstr "前回の起動に失敗したため、femtovg を使用しています。"
+
+msgid "The linked image file path is longer than 259 characters"
+msgstr "リンク先のイメージファイルのパスが 259 文字を超えています"
+
+msgid "The output file already exists"
+msgstr "出力ファイルがすでに存在します"
+
+msgid "The output file is the same as the input file"
+msgstr "出力ファイルが入力ファイルと同じです"
+
+msgid "The queue is empty"
+msgstr "キューは空です"
+
+msgid "The tag is damaged; clear it first, then write it again"
+msgstr "タグが破損しています。先にクリアしてから書き込み直してください"
+
+msgid "The tag is damaged; only some fields could be read. Saving replaces the tag with the fields shown here."
+msgstr "タグが破損しており、一部のフィールドしか読み取れませんでした。保存すると、ここに表示されているフィールドでタグ全体を置き換えます。"
+
+msgid "The tag size in this file is invalid. Writing is disabled so the audio data is not damaged."
+msgstr "このファイルのタグサイズが正しくありません。オーディオデータを壊さないよう、書き込みを無効にしています。"
+
+msgid "The tag size is invalid (it extends past the file or overlaps the audio data); not processed to protect the audio"
+msgstr "タグサイズが正しくありません（ファイルの範囲外か、オーディオデータと重なっています）。オーディオを保護するため処理しません"
+
+msgid "The user interface is built with Slint under the Slint Royalty-free License."
+msgstr "ユーザーインターフェースは Slint で作られており、Slint Royalty-free License のもとで使用しています。"
+
+msgid "This file also has an ID3v1 tag. It will be kept as it is."
+msgstr "このファイルには ID3v1 タグもあります。そのまま残します。"
+
+msgid "This file also has an ID3v1 tag. Saving merges its fields into APEv2 and removes the ID3v1 tag."
+msgstr "このファイルには ID3v1 タグもあります。保存するとその内容を APEv2 に統合し、ID3v1 タグを削除します。"
+
+msgid "This file has no cue sheet."
+msgstr "このファイルにはキューシートがありません。"
+
+msgid "This file has no tag fields yet. Use Add field to create one."
+msgstr "このファイルにはまだタグのフィールドがありません。「フィールドを追加」で作成してください。"
+
+msgid "Too much data"
+msgstr "データ量が上限を超えています"
+
+msgid "Total {0}: done {1}, skipped {2}, failed {3}, verification failed {4}, cancelled {5}"
+msgstr "合計 {0} 件：完了 {1}、スキップ {2}、失敗 {3}、検証失敗 {4}、キャンセル {5}"
+
+msgid "Transparency"
+msgstr "透明効果"
+
+msgid "Transparency effects are turned off in Windows, so a solid background is used."
+msgstr "Windows で透明効果がオフになっているため、不透明な背景を使用しています。"
+
+msgid "Unknown"
+msgstr "不明"
+
+msgid "Unknown CUE encoding: {}"
+msgstr "不明な CUE 文字コード：{}"
+
+msgid "Unknown command: {}"
+msgstr "不明なコマンド：{}"
+
+msgid "Unknown compression level: {}"
+msgstr "不明な圧縮レベル：{}"
+
+msgid "Unknown error"
+msgstr "不明なエラー"
+
+msgid "Unknown overwrite policy: {}"
+msgstr "不明な上書き動作：{}"
+
+msgid "Unknown tag action: {}"
+msgstr "不明な tag 操作：{}"
+
+msgid "Unknown verify mode: {}"
+msgstr "不明な検証モード：{}"
+
+msgid "Unsaved changes"
+msgstr "未保存の変更があります"
+
+msgid "Unsupported bit depth"
+msgstr "対応していないビット深度です"
+
+msgid "Unsupported file type"
+msgstr "対応していないファイル形式です"
+
+msgid "Unsupported file version"
+msgstr "対応していないファイルバージョンです"
+
+msgid "Unsupported image"
+msgstr "対応していない画像です"
+
+msgid "Unsupported number of channels"
+msgstr "対応していないチャンネル数です"
+
+msgid "Unsupported sample rate"
+msgstr "対応していないサンプリングレートです"
+
+msgid "Usage: ape-studio-cli <command> [options] <inputs...>"
+msgstr "使い方：ape-studio-cli <コマンド> [オプション] <入力...>"
+
+msgid "Usage: ape-studio-cli tag <action> [options] <APE or APL files...>"
+msgstr "使い方：ape-studio-cli tag <操作> [オプション] <APE または APL ファイル...>"
+
+msgid "Usage: ape-studio-cli {} [options] <inputs...>"
+msgstr "使い方：ape-studio-cli {} [オプション] <入力...>"
+
+msgid "Value (separate multiple values with ;)"
+msgstr "値（複数の値は ; で区切る）"
+
+msgid "Verification"
+msgstr "検証方法"
+
+msgid "Verification failed"
+msgstr "検証失敗"
+
+msgid "Verify"
+msgstr "検証"
+
+msgid "Verify APE"
+msgstr "APE を検証"
+
+msgid "Version {}"
+msgstr "バージョン {}"
+
+msgid "WAV, AIFF, W64, SND or CAF to Monkey's Audio, lossless"
+msgstr "WAV、AIFF、W64、SND、CAF を Monkey's Audio にロスレス圧縮"
+
+msgid "Waiting"
+msgstr "待機中"
+
+msgid "Win32 error {}"
+msgstr "Win32 エラー {}"
+
+msgid "Working"
+msgstr "処理中"
+
+msgid "[{0}/{1}] Done  {2} ({3} fields)"
+msgstr "[{0}/{1}] 完了  {2}（{3} フィールド）"
+
+msgid "[{0}/{1}] Failed  {2}: {3} (code {4})"
+msgstr "[{0}/{1}] 失敗  {2}：{3}（コード {4}）"
+
+msgid "[{0}/{1}] {2}  {3}"
+msgstr "[{0}/{1}] {2}  {3}"
+
+msgid "[{0}/{1}] {2}  {3} -> {4}"
+msgstr "[{0}/{1}] {2}  {3} -> {4}"
+
+msgid "\"{}\" is a reserved APEv2 name"
+msgstr "「{}」は APEv2 の予約名です"
+
+msgid "\"{}\" is managed in the cover art or cue sheet section."
+msgstr "「{}」はカバーまたはキューシートの欄で管理します。"
+
+msgid "\"{}\" may only contain printable ASCII characters"
+msgstr "「{}」には印字可能な ASCII 文字しか使えません"
+
+msgid "\"{}\" must be 2 to 255 characters long"
+msgstr "「{}」は 2～255 文字にしてください"
+
+msgid "ape-studio-cli {0} (Monkey's Audio SDK {1})"
+msgstr "ape-studio-cli {0}（Monkey's Audio SDK {1}）"
+
+msgid "convert needs -o with an output file or folder, so the source is never overwritten"
+msgstr "元のファイルを上書きしないよう、convert では -o で出力ファイルまたはフォルダーを指定してください"
+
+msgid "or use Add files and Add folder. Duplicates are skipped automatically."
+msgstr "または「ファイルを追加」「フォルダーを追加」を使います。重複は自動的にスキップされます。"
+
+msgid "tag needs an action: show, set, clear, export-cover, export-cue"
+msgstr "tag には操作を指定してください：show、set、clear、export-cover、export-cue"
+
+msgid "tag set needs at least one of --field, --remove, --cover or --cuesheet"
+msgstr "tag set には --field、--remove、--cover、--cuesheet のいずれかが必要です"
+
+msgid "tag {0} does not support option {1}"
+msgstr "tag {0} はオプション {1} に対応していません"
+
+msgid "tag {} accepts only one input file"
+msgstr "tag {} に指定できる入力ファイルは 1 つだけです"
+
+msgid "{0:.1f} MB ({1} bytes)"
+msgstr "{0:.1f} MB（{1} バイト）"
+
+msgid "{0} ({1} fields)"
+msgstr "{0}（{1} フィールド）"
+
+msgid "{0} ({1} fields, damaged)"
+msgstr "{0}（{1} フィールド、破損）"
+
+msgid "{0} does not support option {1}"
+msgstr "{0} はオプション {1} に対応していません"
+
+msgid "{0} files at a time, {1} threads each"
+msgstr "同時に {0} ファイル、各 {1} スレッド"
+
+msgid "{0} image, {1} KB"
+msgstr "{0} 画像、{1} KB"
+
+msgid "{0} image, {1} KB, not saved yet"
+msgstr "{0} 画像、{1} KB、未保存"
+
+msgid "{0} lines, {1} bytes"
+msgstr "{0} 行、{1} バイト"
+
+msgid "{0} lines, {1} bytes, not saved yet"
+msgstr "{0} 行、{1} バイト、未保存"
+
+msgid "{0} must be an integer from {1} to {2}: {3}"
+msgstr "{0} には {1}～{2} の整数を指定してください：{3}"
+
+msgid "{0} of {1} done"
+msgstr "{1} 件中 {0} 件完了"
+
+msgid "{0}, {1}"
+msgstr "{0}、{1}"
+
+msgid "{0}: {1}"
+msgstr "{0}：{1}"
+
+msgid "{:.3f} s"
+msgstr "{:.3f} 秒"
+
+msgid "{} Hz"
+msgstr "{} Hz"
+
+msgid "{} bit"
+msgstr "{} bit"
+
+msgid "{} bit (floating point)"
+msgstr "{} bit（浮動小数点）"
+
+msgid "{} failed"
+msgstr "{} 件失敗"
+
+msgid "{} kbps"
+msgstr "{} kbps"
+
+msgid "{} must be written as name=value"
+msgstr "{} は 名前=値 の形式で指定してください"

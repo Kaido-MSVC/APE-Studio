@@ -313,6 +313,15 @@ Skia 在 Windows 上透過 wgpu 使用 D3D12（相依 `d3d12.dll`、`D3DCOMPILER
 - Unicode 路徑及檔名。
 - GUI 執行緒不得因編解碼工作阻塞。
 
+### 6.5 介面語言（三語系）
+
+- 繁體中文（zh_TW）、英文（en）、日文（ja）。原文（msgid）為英文；翻譯表只有一份：`lang/<語言>/LC_MESSAGES/ape-studio.po`。
+- GUI：Slint 1.19.1 bundled translations（`SLINT_BUNDLE_TRANSLATIONS`，不使用預設翻譯 context），以 `slint::select_bundled_translation()` 在執行中切換，所有 `@tr` 文字立即更新，不需重新啟動。
+- CLI 與 ape-core：建置時由 `tools/po2cpp` 把同一份 `.po` 轉成 C++ 翻譯表（`ape::tr`／`ape::trf`），錯誤訊息也一併翻譯；JSON 的 `id` 欄位維持英文，不受語言影響。
+- 預設跟隨 Windows 顯示語言（zh-TW、zh-HK、zh-MO、zh-Hant → 繁體中文；ja → 日文；其他 → 英文）。GUI 在設定頁切換，CLI 以 `--lang en|zh-TW|ja|system` 指定。
+- `po2cpp` 檢查每筆翻譯的佔位符數量與原文一致，不一致時建置失敗；`tests/check-translations.ps1`（CTest `translations`）確認原始碼用到的每個原文在兩份 `.po` 都有翻譯。
+- 語言名稱在選單中以各自的語言顯示，不翻譯。
+
 ## 7. CLI 規格
 
 獨立提供 `ape-studio-cli.exe`。
@@ -564,3 +573,9 @@ Slint 為多重授權，須在正式發布前選定一種並記錄於 THIRD_PART
 | 5.5.2（新增） | 標籤直接修改原檔；寫入前檢查唯讀屬性與檔案鎖定；預設移除 ID3v1 並明確提示（JSON `id3v1_removed`），`--keep-id3v1` 保留。實作時補上標籤範圍檢查（SDK `Remove` 可能截到音訊或無限迴圈），並套用到 decode、convert、verify；欄位損毀時拒絕 `set`、允許 `clear`；ID3v1 併入規則。 |
 | 5.5.3（新增） | APL 安全檢查：補 SDK `CAPELink::ParseData` 未檢查長度的問題；只限 `Image File=` 的值拒絕 UNC，一般輸入路徑仍支援 UNC。 |
 | 5.5.4（新增） | CUE 匯入依 BOM／UTF-8 有效性判斷，否則用 ANSI，可用 `--cue-encoding` 指定；匯出一律 UTF-8（含 BOM）。 |
+
+### v0.1.0 第四次修訂（2026-11-29，階段 C）
+
+| 節次 | 修訂內容 |
+|---|---|
+| 6.5（新增） | 三語系：GUI 與 CLI 共用 `lang/*/LC_MESSAGES/ape-studio.po`；GUI 以 Slint bundled translations 在執行中切換；CLI 以 `po2cpp` 產生的翻譯表與 `--lang` 參數；JSON 的 `id` 不翻譯。 |

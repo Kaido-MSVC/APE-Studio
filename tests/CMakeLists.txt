@@ -27,3 +27,20 @@ add_test(NAME integration
             -OfficialMac "${APE_STUDIO_OFFICIAL_MAC}")
 # 安全測試若觸發 SDK 的無限迴圈會卡住，設定逾時讓測試失敗而不是無限等待
 set_tests_properties(integration PROPERTIES TIMEOUT 600)
+
+# GUI 與 CLI 一致性、渲染器備援（需要互動式桌面；只建置 CLI 時略過）
+if(APE_STUDIO_BUILD_GUI)
+    add_test(NAME gui
+        COMMAND "${APE_STUDIO_PWSH}" -NoProfile -ExecutionPolicy Bypass
+                -File "${CMAKE_CURRENT_SOURCE_DIR}/gui-tests.ps1"
+                -BinDir "${APE_STUDIO_BIN_DIR}"
+                -RefDir "${CMAKE_BINARY_DIR}/reference"
+                -WorkDir "${CMAKE_BINARY_DIR}/test-work")
+    set_tests_properties(gui PROPERTIES TIMEOUT 900 RUN_SERIAL TRUE)
+endif()
+
+# 翻譯表完整性：GUI 與 CLI 用到的每個原文都有繁中與日文翻譯
+add_test(NAME translations
+    COMMAND "${APE_STUDIO_PWSH}" -NoProfile -ExecutionPolicy Bypass
+            -File "${CMAKE_CURRENT_SOURCE_DIR}/check-translations.ps1"
+            -Root "${PROJECT_SOURCE_DIR}")

@@ -1,4 +1,5 @@
 #include "ape/core.h"
+#include "ape/i18n.h"
 #include "ape/tag.h"
 
 // Monkey's Audio SDK
@@ -32,46 +33,47 @@ struct ErrorEntry {
     std::string_view message;
 };
 
+// 訊息為英文原文（msgid），建立錯誤時依目前語言翻譯
 constexpr std::array kErrors{
-    ErrorEntry{APE_ERROR_SUCCESS, "success", "成功"},
-    ErrorEntry{APE_ERROR_IO_READ, "io_read", "讀取檔案失敗"},
-    ErrorEntry{APE_ERROR_IO_WRITE, "io_write", "寫入檔案失敗"},
-    ErrorEntry{APE_ERROR_INVALID_INPUT_FILE, "invalid_input_file", "無效的輸入檔"},
-    ErrorEntry{APE_ERROR_INVALID_OUTPUT_FILE, "invalid_output_file", "無法建立輸出檔"},
-    ErrorEntry{APE_ERROR_INPUT_FILE_TOO_LARGE, "input_file_too_large", "輸入檔過大"},
-    ErrorEntry{APE_ERROR_INPUT_FILE_UNSUPPORTED_BIT_DEPTH, "unsupported_bit_depth", "不支援的位元深度"},
-    ErrorEntry{APE_ERROR_INPUT_FILE_UNSUPPORTED_SAMPLE_RATE, "unsupported_sample_rate", "不支援的取樣率"},
-    ErrorEntry{APE_ERROR_INPUT_FILE_UNSUPPORTED_CHANNEL_COUNT, "unsupported_channel_count", "不支援的聲道數"},
-    ErrorEntry{APE_ERROR_INPUT_FILE_TOO_SMALL, "input_file_too_small", "輸入檔過小"},
-    ErrorEntry{APE_ERROR_INVALID_CHECKSUM, "invalid_checksum", "檢查碼不符，檔案可能已損毀"},
-    ErrorEntry{APE_ERROR_DECOMPRESSING_FRAME, "decompressing_frame", "解壓縮音框失敗，檔案可能已損毀"},
-    ErrorEntry{APE_ERROR_INITIALIZING_UNMAC, "initializing_unmac", "無法初始化解碼器"},
-    ErrorEntry{APE_ERROR_INVALID_FUNCTION_PARAMETER, "invalid_function_parameter", "函式參數錯誤"},
-    ErrorEntry{APE_ERROR_UNSUPPORTED_FILE_TYPE, "unsupported_file_type", "不支援的檔案類型"},
-    ErrorEntry{APE_ERROR_UNSUPPORTED_FILE_VERSION, "unsupported_file_version", "不支援的檔案版本"},
-    ErrorEntry{APE_ERROR_OPENING_FILE_IN_USE, "file_in_use", "檔案使用中"},
-    ErrorEntry{APE_ERROR_UAC_PERMISSION, "permission_denied", "權限不足"},
-    ErrorEntry{APE_ERROR_INSUFFICIENT_MEMORY, "insufficient_memory", "記憶體不足"},
-    ErrorEntry{APE_ERROR_USER_STOPPED_PROCESSING, "cancelled", "已取消"},
-    ErrorEntry{APE_ERROR_SKIPPED, "already_target_format", "已是目標格式版本與壓縮等級，不需處理"},
-    ErrorEntry{APE_ERROR_BAD_PARAMETER, "bad_parameter", "參數錯誤"},
-    ErrorEntry{APE_ERROR_APE_COMPRESS_TOO_MUCH_DATA, "too_much_data", "資料量超過上限"},
-    ErrorEntry{errc::output_exists, "output_exists", "輸出檔已存在"},
-    ErrorEntry{errc::output_same_as_input, "output_same_as_input", "輸出檔與輸入檔相同"},
-    ErrorEntry{errc::output_directory, "output_directory", "無法建立或使用輸出資料夾"},
-    ErrorEntry{errc::commit_output, "commit_output", "無法完成輸出檔（改名失敗）"},
-    ErrorEntry{errc::input_not_found, "input_not_found", "找不到輸入檔"},
-    ErrorEntry{errc::file_read_only, "file_read_only", "檔案為唯讀"},
-    ErrorEntry{errc::invalid_apl, "invalid_apl", "APL 連結檔格式不正確或含不允許的路徑"},
-    ErrorEntry{errc::corrupt_tag, "corrupt_tag", "標籤結構損毀；可用 tag clear 清除後重新寫入"},
-    ErrorEntry{errc::tag_overlaps_audio, "tag_overlaps_audio", "標籤大小異常（範圍超出檔案或與音訊資料重疊），為避免損毀音訊不予處理"},
-    ErrorEntry{errc::read_only_field, "read_only_field", "欄位為唯讀，不可修改"},
-    ErrorEntry{errc::invalid_field_name, "invalid_field_name", "欄位名稱不正確"},
-    ErrorEntry{errc::not_ape_file, "not_ape_file", "不是 APE 或 APL 檔"},
-    ErrorEntry{errc::invalid_image, "invalid_image", "不支援的圖片格式"},
-    ErrorEntry{errc::field_not_found, "field_not_found", "找不到欄位"},
-    ErrorEntry{errc::cue_decode, "cue_decode", "無法以指定編碼讀取 CUE 檔"},
-    ErrorEntry{errc::tag_write, "tag_write", "寫入標籤失敗"},
+    ErrorEntry{APE_ERROR_SUCCESS, "success", N_("Success")},
+    ErrorEntry{APE_ERROR_IO_READ, "io_read", N_("Failed to read the file")},
+    ErrorEntry{APE_ERROR_IO_WRITE, "io_write", N_("Failed to write the file")},
+    ErrorEntry{APE_ERROR_INVALID_INPUT_FILE, "invalid_input_file", N_("Invalid input file")},
+    ErrorEntry{APE_ERROR_INVALID_OUTPUT_FILE, "invalid_output_file", N_("Cannot create the output file")},
+    ErrorEntry{APE_ERROR_INPUT_FILE_TOO_LARGE, "input_file_too_large", N_("The input file is too large")},
+    ErrorEntry{APE_ERROR_INPUT_FILE_UNSUPPORTED_BIT_DEPTH, "unsupported_bit_depth", N_("Unsupported bit depth")},
+    ErrorEntry{APE_ERROR_INPUT_FILE_UNSUPPORTED_SAMPLE_RATE, "unsupported_sample_rate", N_("Unsupported sample rate")},
+    ErrorEntry{APE_ERROR_INPUT_FILE_UNSUPPORTED_CHANNEL_COUNT, "unsupported_channel_count", N_("Unsupported number of channels")},
+    ErrorEntry{APE_ERROR_INPUT_FILE_TOO_SMALL, "input_file_too_small", N_("The input file is too small")},
+    ErrorEntry{APE_ERROR_INVALID_CHECKSUM, "invalid_checksum", N_("Checksum mismatch; the file may be damaged")},
+    ErrorEntry{APE_ERROR_DECOMPRESSING_FRAME, "decompressing_frame", N_("Failed to decode a frame; the file may be damaged")},
+    ErrorEntry{APE_ERROR_INITIALIZING_UNMAC, "initializing_unmac", N_("Cannot initialize the decoder")},
+    ErrorEntry{APE_ERROR_INVALID_FUNCTION_PARAMETER, "invalid_function_parameter", N_("Invalid function parameter")},
+    ErrorEntry{APE_ERROR_UNSUPPORTED_FILE_TYPE, "unsupported_file_type", N_("Unsupported file type")},
+    ErrorEntry{APE_ERROR_UNSUPPORTED_FILE_VERSION, "unsupported_file_version", N_("Unsupported file version")},
+    ErrorEntry{APE_ERROR_OPENING_FILE_IN_USE, "file_in_use", N_("The file is in use by another program")},
+    ErrorEntry{APE_ERROR_UAC_PERMISSION, "permission_denied", N_("Permission denied")},
+    ErrorEntry{APE_ERROR_INSUFFICIENT_MEMORY, "insufficient_memory", N_("Not enough memory")},
+    ErrorEntry{APE_ERROR_USER_STOPPED_PROCESSING, "cancelled", N_("Cancelled")},
+    ErrorEntry{APE_ERROR_SKIPPED, "already_target_format", N_("Already in the target format version and compression level")},
+    ErrorEntry{APE_ERROR_BAD_PARAMETER, "bad_parameter", N_("Invalid parameter")},
+    ErrorEntry{APE_ERROR_APE_COMPRESS_TOO_MUCH_DATA, "too_much_data", N_("Too much data")},
+    ErrorEntry{errc::output_exists, "output_exists", N_("The output file already exists")},
+    ErrorEntry{errc::output_same_as_input, "output_same_as_input", N_("The output file is the same as the input file")},
+    ErrorEntry{errc::output_directory, "output_directory", N_("Cannot create or use the output folder")},
+    ErrorEntry{errc::commit_output, "commit_output", N_("Cannot finish the output file (rename failed)")},
+    ErrorEntry{errc::input_not_found, "input_not_found", N_("Input file not found")},
+    ErrorEntry{errc::file_read_only, "file_read_only", N_("The file is read-only")},
+    ErrorEntry{errc::invalid_apl, "invalid_apl", N_("The APL link file is invalid or contains a path that is not allowed")},
+    ErrorEntry{errc::corrupt_tag, "corrupt_tag", N_("The tag is damaged; clear it first, then write it again")},
+    ErrorEntry{errc::tag_overlaps_audio, "tag_overlaps_audio", N_("The tag size is invalid (it extends past the file or overlaps the audio data); not processed to protect the audio")},
+    ErrorEntry{errc::read_only_field, "read_only_field", N_("The field is read-only")},
+    ErrorEntry{errc::invalid_field_name, "invalid_field_name", N_("Invalid field name")},
+    ErrorEntry{errc::not_ape_file, "not_ape_file", N_("Not an APE or APL file")},
+    ErrorEntry{errc::invalid_image, "invalid_image", N_("Unsupported image")},
+    ErrorEntry{errc::field_not_found, "field_not_found", N_("Field not found")},
+    ErrorEntry{errc::cue_decode, "cue_decode", N_("Cannot read the CUE file with the specified encoding")},
+    ErrorEntry{errc::tag_write, "tag_write", N_("Failed to write the tag")},
 };
 
 struct Level {
@@ -192,7 +194,7 @@ OpResult commit(const fs::path& temp, const fs::path& final_path, OverwritePolic
         if (MoveFileExW(temp.c_str(), final_path.c_str(), MOVEFILE_REPLACE_EXISTING))
             return result;
         remove_quietly(temp);
-        return failure(errc::commit_output, final_path, std::format("Win32 錯誤 {}", GetLastError()));
+        return failure(errc::commit_output, final_path, trf("Win32 error {}", GetLastError()));
     }
 
     // 其餘政策不取代既有檔案；MoveFileExW 不帶 REPLACE_EXISTING 時，目的檔存在會直接失敗，
@@ -206,7 +208,7 @@ OpResult commit(const fs::path& temp, const fs::path& final_path, OverwritePolic
         const DWORD error = GetLastError();
         if (error != ERROR_ALREADY_EXISTS && error != ERROR_FILE_EXISTS) {
             remove_quietly(temp);
-            return failure(errc::commit_output, final_path, std::format("Win32 錯誤 {}", error));
+            return failure(errc::commit_output, final_path, trf("Win32 error {}", error));
         }
         if (policy != OverwritePolicy::rename)
             break;
@@ -250,16 +252,16 @@ OpResult write_with_temp(const fs::path& input, const fs::path& output, Overwrit
 
 Error make_error(int code, std::string detail)
 {
-    Error error{code, "unknown", "未知錯誤"};
+    Error error{code, "unknown", std::string(tr("Unknown error"))};
     for (const auto& entry : kErrors) {
         if (entry.code == code) {
             error.id = entry.id;
-            error.message = entry.message;
+            error.message = tr(entry.message);
             break;
         }
     }
     if (!detail.empty())
-        error.message += std::format("：{}", detail);
+        error.message = trf("{0}: {1}", error.message, detail);
     return error;
 }
 
@@ -474,7 +476,7 @@ std::optional<Error> validate_apl(const fs::path& file)
 
     const std::wstring& apl_path = file.native();
     if (apl_path.size() > kMaxChars)
-        return invalid("APL 檔路徑超過 259 個字元");
+        return invalid(std::string(tr("The APL file path is longer than 259 characters")));
 
     // SDK 只讀前 4096 位元組，並以第一個 NUL 為結尾
     std::ifstream in(file, std::ios::binary);
@@ -497,12 +499,12 @@ std::optional<Error> validate_apl(const fs::path& file)
         end = head.size();
     const std::string image = head.substr(begin, end - begin);
     if (image.size() > kMaxChars)
-        return invalid(std::format("Image File= 長度 {} 位元組，超過 259 位元組", image.size()));
+        return invalid(trf("Image File= is {} bytes long; the limit is 259 bytes", image.size()));
 
     // 只限 Image File= 的值：拒絕 UNC 與裝置路徑（\\server\share、\\?\、\\.\、//server）
     auto is_slash = [](char c) { return c == '\\' || c == '/'; };
     if (image.size() >= 2 && is_slash(image[0]) && is_slash(image[1]))
-        return invalid("Image File= 不得為網路（UNC）或裝置路徑");
+        return invalid(std::string(tr("Image File= must not be a network (UNC) or device path")));
 
     // 與 SDK 相同：映像檔名不含反斜線時，接在 APL 檔所在資料夾之後
     const std::wstring wide_image = from_utf8(image);
@@ -510,7 +512,7 @@ std::optional<Error> validate_apl(const fs::path& file)
     if (wide_image.find(L'\\') == std::wstring::npos && apl_path.find(L'\\') != std::wstring::npos)
         combined = apl_path.substr(0, apl_path.rfind(L'\\') + 1) + wide_image;
     if (combined.size() > kMaxChars)
-        return invalid("連結的映像檔路徑超過 259 個字元");
+        return invalid(std::string(tr("The linked image file path is longer than 259 characters")));
     return std::nullopt;
 }
 
