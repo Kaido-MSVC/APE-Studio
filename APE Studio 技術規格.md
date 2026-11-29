@@ -549,7 +549,7 @@ Slint 為多重授權，須在正式發布前選定一種並記錄於 THIRD_PART
 - 第 1 條「作為應用程式的一部分散布」：`slint_cpp.dll` 是 Slint C++ 的執行期函式庫。Slint 1.19.1 官方文件說明 Windows 上的 C++ 程式要把它放在執行檔旁（Windows Packaging：「Put `slint_cpp.dll` next to the executable in the package layout」；C++ Getting Started：「On Windows, copy the Slint DLL next to the application binary so that it's found.」）。APE Studio 只把它當作程式的一部分散布（Portable ZIP、MSI），不單獨散布。
 - 第 3 條「不得散布公開 Slint API 的應用程式」：APE Studio 沒有把 Slint API 提供給第三方使用（沒有外掛、腳本、SDK 或其他以 Slint 為基礎的對外介面），也不說明或支援其他程式使用這個 DLL。DLL 本身匯出 C 介面，是 Slint C++ 部署方式的技術結果，不是本專案提供的 API。
 - 第 2 條標示：「關於」頁以 `AboutSlint` 元件顯示（2(a)）。
-- 這是本專案對授權條文的解讀，尚未經 SixtyFPS GmbH 確認；公開發布前由維護者寄出詢問信（草稿：`docs/slint-license-inquiry.md`）。THIRD_PARTY_NOTICES.txt 已記錄此判斷與「尚未確認」。若官方回覆不同，依回覆調整（例如改用其他授權方案或標示方式）。
+- 這是本專案對授權條文的解讀，尚未經 SixtyFPS GmbH 確認。**已於 2026-11-30 在 Slint 官方 GitHub Discussions 詢問，等候回覆**：https://github.com/slint-ui/slint/discussions/15247 。改在 GitHub Discussions 公開詢問，不寄信（原本的信件草稿 `docs/slint-license-inquiry.md` 保留作為詢問內容的紀錄）。THIRD_PARTY_NOTICES.txt 已記錄此判斷、詢問連結與「等候回覆」。收到回覆後一併更新本節與 THIRD_PARTY_NOTICES.txt 並重新封裝；若官方回覆不同，依回覆調整（例如改用其他授權方案或標示方式）。
 
 ### 11.2 VC++ Runtime 散布
 
@@ -657,5 +657,5 @@ Slint 為多重授權，須在正式發布前選定一種並記錄於 THIRD_PART
 
 | 節次 | 修訂內容 |
 |---|---|
-| 11.1 | 記錄 0.1.0 採用 Slint Royalty-free 2.0 的判斷與理由（`slint_cpp.dll` 依官方文件隨程式散布、不把 Slint API 提供給第三方、已有 AboutSlint 標示），尚未經 SixtyFPS 確認，公開發布前寄出詢問信。 |
+| 11.1 | 記錄 0.1.0 採用 Slint Royalty-free 2.0 的判斷與理由（`slint_cpp.dll` 依官方文件隨程式散布、不把 Slint API 提供給第三方、已有 AboutSlint 標示），尚未經 SixtyFPS 確認；已於 2026-11-30 在 GitHub Discussions 詢問（slint-ui/slint#15247），等候回覆，不另外寄信。 |
 | 10 | RUSTSEC-2026-0592（url 2.5.8）不升版：程式碼搜尋確認散布的程式不呼叫 `Url::origin`／`quirks::origin`，等 Slint 下一個修正版再更新。見 `docs/release-verification.md` 第 4 節。 |

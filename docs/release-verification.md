@@ -81,7 +81,7 @@ APE Studio 的執行路徑：
 - 自有程式碼：`LICENSE`（MIT，`D:\licenses\MIT.txt` 的複本，只在複本替換年份與著作權人）。
 - `THIRD_PARTY_NOTICES.txt` 與 `licenses\`：由 `tools\package\collect-licenses.ps1` 產生。Monkey's Audio（BSD-3-Clause）、Slint（採 Royalty-free 2.0，「關於」頁有 `AboutSlint`）、Skia（BSD-3-Clause）與其預建檔可能含的第三方程式庫（zlib、libpng、libjpeg-turbo、wuffs、expat、D3D12MemoryAllocator，保守列入）、Rust 套件 270 個（`cargo tree -e normal,no-proc-macro`）、VC++ Runtime（依據與防禦性宣告）、WiX（MS-RL）。
 - 原廠授權檔原樣複製；SPDX 條文取自 `D:\licenses`，未修改。17 個 Rust 套件沒有附授權檔，以 Cargo.toml 的 authors 列為著作權人，條文見 `licenses\spdx\`。
-- **Slint 授權的判斷（2026-11-30 決定）**：0.1.0 採用 Royalty-free 2.0。理由：`slint_cpp.dll` 依 Slint 1.19.1 官方文件放在執行檔旁，屬於「作為應用程式的一部分散布」（第 1 條）；APE Studio 沒有把 Slint API 提供給第三方使用（第 3 條）；`AboutSlint` 標示已做到（第 2(a) 條）。判斷記錄於 THIRD_PARTY_NOTICES.txt 與規格 11.1，並註明尚未經 SixtyFPS 確認。公開發布前寄出詢問信，草稿見 [`slint-license-inquiry.md`](slint-license-inquiry.md)。
+- **Slint 授權的判斷（2026-11-30 決定）**：0.1.0 採用 Royalty-free 2.0。理由：`slint_cpp.dll` 依 Slint 1.19.1 官方文件放在執行檔旁，屬於「作為應用程式的一部分散布」（第 1 條）；APE Studio 沒有把 Slint API 提供給第三方使用（第 3 條）；`AboutSlint` 標示已做到（第 2(a) 條）。判斷記錄於 THIRD_PARTY_NOTICES.txt 與規格 11.1，並註明尚未經 SixtyFPS 確認。已於 2026-11-30 在 Slint 官方 GitHub Discussions 詢問，等候回覆（https://github.com/slint-ui/slint/discussions/15247 ，不另外寄信；見 [`slint-license-inquiry.md`](slint-license-inquiry.md)）。
 - 安裝檔與執行檔都**未經數位簽章**。
 
 ## 6. MSI 實機測試（需要你操作）
@@ -136,7 +136,7 @@ A0、A、B 組全部通過；C 組的**跨語言升級失敗**：以 zh-TW 0.1.1
 
 ## 7. 未完成或未驗證的項目
 
-- Slint 授權詢問信：公開發布前由維護者寄出（`docs/slint-license-inquiry.md`），尚未取得 SixtyFPS 的確認。
+- Slint 授權確認：已於 2026-11-30 在 GitHub Discussions 詢問（slint-ui/slint#15247），等候回覆。收到回覆後更新規格 11.1 與 THIRD_PARTY_NOTICES.txt 並重新封裝；目前 `dist\` 內的 THIRD_PARTY_NOTICES.txt 是詢問前的版本。
 - RUSTSEC-2026-0592：0.1.0 不升版（第 4.1 節），等 Slint 下一個修正版再更新。
 - 數位簽章：未簽章，不宣稱已簽章。
 - 裁減建置：只量容量，未做完整功能測試（見 `docs\size-report.md`）。

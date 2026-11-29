@@ -1,8 +1,13 @@
-# 寄給 Slint 官方的授權詢問信（草稿）
+# Slint 授權詢問
 
-公開發布 APE Studio 0.1.0 之前寄出。收件對象為 SixtyFPS GmbH（Slint 的授權方）；收件地址請以寄出當時 Slint 官方網站授權頁面或聯絡頁面公布的為準，草稿不預設地址。方括號內的欄位寄出前填入。
+**狀態：已於 2026-11-30 在 Slint 官方 GitHub Discussions 詢問，等候回覆。**
+https://github.com/slint-ui/slint/discussions/15247
 
-收到回覆後，把結論記入規格 11.1 與 `tools\package\collect-licenses.ps1` 產生的 THIRD_PARTY_NOTICES.txt（Slint 段落），再重新封裝。
+改在 GitHub Discussions 公開詢問，**不寄信**。下方原本為信件準備的草稿保留作為詢問內容的紀錄（實際貼出的文字以 Discussions 上的為準）。
+
+收到回覆後：把結論記入規格 11.1 與 `tools\package\collect-licenses.ps1` 產生的 THIRD_PARTY_NOTICES.txt（Slint 段落），再重新封裝。目前 `dist\` 的發布檔是詢問前封裝的，其中的 THIRD_PARTY_NOTICES.txt 仍是「預計在公開發布前詢問」的舊說明，重新封裝時會更新。
+
+## 原信件草稿（未寄出）
 
 ---
 
