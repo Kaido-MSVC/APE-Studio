@@ -544,6 +544,13 @@ Slint 為多重授權，須在正式發布前選定一種並記錄於 THIRD_PART
 - 標示須清楚可見，並附上 Slint 官方網站連結。
 - 授權條款若另有替代標示方式（例如在網站或下載頁面放置徽章），以條款原文為準。
 
+**0.1.0 的判斷（2026-11-30，使用者決定）**：採用 Slint Royalty-free Desktop, Mobile, and Web Applications License 2.0。
+
+- 第 1 條「作為應用程式的一部分散布」：`slint_cpp.dll` 是 Slint C++ 的執行期函式庫。Slint 1.19.1 官方文件說明 Windows 上的 C++ 程式要把它放在執行檔旁（Windows Packaging：「Put `slint_cpp.dll` next to the executable in the package layout」；C++ Getting Started：「On Windows, copy the Slint DLL next to the application binary so that it's found.」）。APE Studio 只把它當作程式的一部分散布（Portable ZIP、MSI），不單獨散布。
+- 第 3 條「不得散布公開 Slint API 的應用程式」：APE Studio 沒有把 Slint API 提供給第三方使用（沒有外掛、腳本、SDK 或其他以 Slint 為基礎的對外介面），也不說明或支援其他程式使用這個 DLL。DLL 本身匯出 C 介面，是 Slint C++ 部署方式的技術結果，不是本專案提供的 API。
+- 第 2 條標示：「關於」頁以 `AboutSlint` 元件顯示（2(a)）。
+- 這是本專案對授權條文的解讀，尚未經 SixtyFPS GmbH 確認；公開發布前由維護者寄出詢問信（草稿：`docs/slint-license-inquiry.md`）。THIRD_PARTY_NOTICES.txt 已記錄此判斷與「尚未確認」。若官方回覆不同，依回覆調整（例如改用其他授權方案或標示方式）。
+
 ### 11.2 VC++ Runtime 散布
 
 依 `D:\tools\微軟元件授權與再散布規則.md` 處理，並以 Visual Studio Community 2026 授權條款所附的可再散布程式碼清單（Distributable Code／REDIST 清單）為準；階段 D 須確認該清單涵蓋實際散布的每個檔案，並把依據（清單名稱、版本、網址）寫進 THIRD_PARTY_NOTICES.txt。
@@ -645,3 +652,10 @@ Slint 為多重授權，須在正式發布前選定一種並記錄於 THIRD_PART
 | 11.2 | VC++ Runtime 實測為 4 個 DLL（新增 `msvcp140_atomic_wait.dll`）；記錄再散布依據（VS 2026 Distributable Code 的 `VC\redist` 資料夾條目）。 |
 | 11.3（新增） | 封裝實作：版本資源與版本一致檢查、ZIP 與 MSI 共用發布資料夾並核對 SHA-256、MSI 設計（perMachine、FeatureTree 精靈、安裝位置檢查、固定 UpgradeCode、由版本產生的 ProductCode、MajorUpgrade 排程）、三個語言的獨立 MSI、授權文件產生方式、測試用建置。 |
 | 3 | 裁減建置的 preset 名稱為 `size-trim1`、`size-trim2`（`tools\build-size-trim.ps1`），結果見 `docs/size-report.md`。 |
+
+### v0.1.0 第七次修訂（2026-11-30，階段 D 驗收後）
+
+| 節次 | 修訂內容 |
+|---|---|
+| 11.1 | 記錄 0.1.0 採用 Slint Royalty-free 2.0 的判斷與理由（`slint_cpp.dll` 依官方文件隨程式散布、不把 Slint API 提供給第三方、已有 AboutSlint 標示），尚未經 SixtyFPS 確認，公開發布前寄出詢問信。 |
+| 10 | RUSTSEC-2026-0592（url 2.5.8）不升版：程式碼搜尋確認散布的程式不呼叫 `Url::origin`／`quirks::origin`，等 Slint 下一個修正版再更新。見 `docs/release-verification.md` 第 4 節。 |

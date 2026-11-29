@@ -20,19 +20,19 @@ Slint 功能：官方預設全部保留（interpreter、testing、system-tray、
 | `msvcp140_atomic_wait.dll` | 58,736 | VC++ Runtime（`std::atomic::wait`／`std::jthread` 等使用） |
 | `vcruntime140_1.dll` | 50,544 | VC++ Runtime |
 | `licenses/`（458 個檔案） | 2,258,453 | 原廠授權檔（Rust 套件 270 個、Skia 與其第三方程式庫、Slint、Monkey's Audio、WiX、SPDX 條文） |
-| `THIRD_PARTY_NOTICES.txt` | 48,972 | 第三方授權聲明 |
+| `THIRD_PARTY_NOTICES.txt` | 49,731 | 第三方授權聲明 |
 | `docs/cli.md`、`README.md`、`CHANGELOG.md`、`LICENSE` | 25,744 | 文件 |
-| **合計（470 個檔案）** | **37,676,961** | |
+| **合計（470 個檔案）** | **37,677,720** | |
 
 - 執行檔與 DLL（不含 VC++ Runtime）：34,405,888，其中 `slint_cpp.dll` 占 **89.9%**。
 - VC++ Runtime DLL（4 個）：**937,904**，占發布資料夾的 2.5%。
-- 授權與文件：2,333,169，占 6.2%。
+- 授權與文件：2,333,928，占 6.2%。
 
 ### 1.2 發布檔
 
 | 發布檔 | 大小 | 壓縮比例（對發布資料夾） |
 |---|---:|---:|
-| `APE-Studio-0.1.0-win-x64.zip`（Portable） | 17,019,420 | 45.2% |
+| `APE-Studio-0.1.0-win-x64.zip`（Portable） | 17,019,753 | 45.2% |
 | `APE-Studio-0.1.0-win-x64-zh-TW.msi` | 12,811,375 | 34.0% |
 | `APE-Studio-0.1.0-win-x64-en-US.msi` | 12,814,330 | 34.0% |
 | `APE-Studio-0.1.0-win-x64-ja-JP.msi` | 12,815,186 | 34.0% |
@@ -61,8 +61,8 @@ MSI 內嵌 cabinet 採 WiX 的 `CompressionLevel="high"`（LZX），比 ZIP（De
 | 項目 | 正式建置 | 裁減 1 | 裁減 2 |
 |---|---:|---:|---:|
 | `slint_cpp.dll` | 30,941,184 | 22,937,600（−8,003,584，−25.9%） | 21,806,592（−9,134,592，−29.5%） |
-| 發布資料夾 | 37,676,961 | 29,673,377 | 28,542,369 |
-| Portable ZIP | 17,019,420 | 13,798,431（−3,220,989，−18.9%） | 13,282,481（−3,736,939，−22.0%） |
+| 發布資料夾 | 37,677,720 | 29,674,136 | 28,543,128 |
+| Portable ZIP | 17,019,753 | 13,798,764（−3,220,989，−18.9%） | 13,282,814（−3,736,939，−22.0%） |
 
 - `ape-studio.exe` 三組相同（2,343,424），差異全部來自 `slint_cpp.dll`。
 - 裁減建置的發布資料夾與 ZIP 是以正式建置的發布資料夾替換 `slint_cpp.dll` 與 `ape-studio.exe` 後量測；授權文件仍是正式建置的內容（裁減後實際連結的 Rust 套件較少，正式發布時須重新產生）。
@@ -74,9 +74,9 @@ FLAC Studio 0.1.2（`D:\projects\FLAC-Studio\out\FLAC-Studio-0.1.2\`）：
 
 | 項目 | APE Studio 0.1.0 | FLAC Studio 0.1.2 |
 |---|---:|---:|
-| Portable ZIP | 17,019,420 | 13,555,061 |
+| Portable ZIP | 17,019,753 | 13,555,061 |
 | MSI | 12,811,375～12,815,186（三種語言各一個） | 11,042,816（一個 MSI，內嵌語言轉換） |
-| 解壓後合計 | 37,676,961（470 個檔案） | 36,483,044（107 個檔案） |
+| 解壓後合計 | 37,677,720（470 個檔案） | 36,483,044（107 個檔案） |
 | 主要執行期 | `slint_cpp.dll` 30.9 MB | `Qt6Core.dll` 10.5 MB、`Qt6Gui.dll` 9.8 MB、`Qt6Widgets.dll` 6.5 MB 等 |
 | VC++ Runtime | 隨程式附上（0.94 MB） | 不附，需另外安裝 VC++ 可轉散發套件 |
 

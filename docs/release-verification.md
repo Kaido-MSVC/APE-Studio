@@ -54,14 +54,34 @@ MSI 的語言：依規則第 5 節評估，Windows Installer 沒有正式支援�
 | RUSTSEC-2024-0449 | unsafe-libyaml 0.2.11 | 未維護 | 否 |
 | RUSTSEC-2026-0370～0372 | zbus_names、zvariant、zvariant_derive | 未維護 | 否（Linux 用） |
 
-影響評估：APE Studio 不會用 `url` 解析外部輸入的 URL；`webbrowser` 只用來開啟「關於」頁的固定連結，interpreter 在 0.1.0 執行期沒有使用。實際可觸發的路徑有限，但漏洞確實存在於散布的二進位檔中。可能的處理方式（需要你決定）：等 Slint 釋出更新 `url` 的版本；或在 Slint 的 Cargo.lock 只升 `url` 的 patch 版本（2.5.8 → 2.5.9 以上）——這會改動 Slint 的相依，依指示本次未做。
+### 4.1 安全審查：RUSTSEC-2026-0592（url 2.5.8）
+
+**決定（2026-11-30）：0.1.0 不升版。** 已修正的版本是 **url 2.5.9**；等 Slint 釋出更新 `url` 的下一個修正版後，再跟著更新 Slint。
+
+漏洞內容：`Url::origin()` 處理巢狀的 `blob:` URL 時，`url::origin::url_origin` 會遞迴解析內層 URL，可能造成堆疊溢位；`url::quirks::origin()` 只是包裝 `Url::origin()`。觸發條件是程式對攻擊者可控的 URL 呼叫這兩個函式。
+
+程式碼搜尋（2026-11-30，以字串搜尋 `quirks::origin`、`.origin()`、`Url::origin`、`url::`）：
+
+| 範圍 | 結果 |
+|---|---|
+| Slint 1.19.1 原始碼（`out\build\release\_deps\slint-src`，含 `internal/`、`api/`、`helper_crates/`） | 沒有呼叫 `Url::origin` 或 `quirks::origin`。`.origin()` 只出現在 `VRcMapped::origin`（Slint 自己的元件樹型別）與幾何、範例程式，和 `url` 無關。Slint 使用 `url` 的地方（`i-slint-compiler` 的 `source_path.rs` 等）只呼叫 `Url::parse`、`Url::from_file_path`、`scheme()` |
+| 連結進 `slint_cpp.dll` 的 crates.io 套件（`cargo tree -e normal,no-proc-macro` 的 257 個，原始碼在 Cargo registry） | 沒有任何套件呼叫 `quirks::`。`.origin()` 只出現在 accesskit、kurbo、skia-safe 的幾何／影像型別，與 `url` 無關。使用 `url` 的只有 `webbrowser` 1.2.7（只呼叫 `Url::parse`、`Url::from_file_path`）；`windows` 0.62.2 的命中是 COM vtable 欄位名稱，不是 `url` crate |
+| `url` 2.5.8 本身 | `url_origin` 只由 `Url::origin()` 呼叫，`Url::origin()` 只由 `quirks::origin()` 呼叫（其餘為文件範例） |
+
+APE Studio 的執行路徑：
+
+- APE Studio 不處理外部 URL：GUI 與 CLI 的輸入都是檔案路徑，開啟輸出資料夾使用 Win32 Shell API，不經過 Slint 或 `url`。
+- 自有程式碼（`ape-gui/src`、`ape-gui/ui`）沒有使用 Slint 的 `open-url`，也沒有使用 Slint interpreter。
+- Slint 唯一會開啟的網址是 `AboutSlint` 元件內固定的 `https://slint.dev`（`Platform.open-url` → winit 後端的 `webbrowser::open`），其中只做 `Url::parse`。
+
+結論：散布的程式中沒有任何呼叫 `Url::origin`／`quirks::origin` 的程式碼，APE Studio 的執行路徑碰不到這個漏洞。`url` 2.5.8 仍包含在 `slint_cpp.dll` 中，cargo audit 會持續回報，直到 Slint 更新。
 
 ## 5. 授權
 
 - 自有程式碼：`LICENSE`（MIT，`D:\licenses\MIT.txt` 的複本，只在複本替換年份與著作權人）。
 - `THIRD_PARTY_NOTICES.txt` 與 `licenses\`：由 `tools\package\collect-licenses.ps1` 產生。Monkey's Audio（BSD-3-Clause）、Slint（採 Royalty-free 2.0，「關於」頁有 `AboutSlint`）、Skia（BSD-3-Clause）與其預建檔可能含的第三方程式庫（zlib、libpng、libjpeg-turbo、wuffs、expat、D3D12MemoryAllocator，保守列入）、Rust 套件 270 個（`cargo tree -e normal,no-proc-macro`）、VC++ Runtime（依據與防禦性宣告）、WiX（MS-RL）。
 - 原廠授權檔原樣複製；SPDX 條文取自 `D:\licenses`，未修改。17 個 Rust 套件沒有附授權檔，以 Cargo.toml 的 authors 列為著作權人，條文見 `licenses\spdx\`。
-- **待你確認的事項**：Slint Royalty-free 授權第 3 節「不得散布會公開 Slint API 的應用程式」。C++ 程式依 Slint 官方方式隨附 `slint_cpp.dll`，這個 DLL 本身匯出 Slint 的 C 介面。這是 Slint C++ 的標準部署方式，APE Studio 沒有把 Slint API 提供給使用者或其他程式；但授權條文沒有明文說明此情況，已列為已知事項，不宣稱已取得 Slint 確認。
+- **Slint 授權的判斷（2026-11-30 決定）**：0.1.0 採用 Royalty-free 2.0。理由：`slint_cpp.dll` 依 Slint 1.19.1 官方文件放在執行檔旁，屬於「作為應用程式的一部分散布」（第 1 條）；APE Studio 沒有把 Slint API 提供給第三方使用（第 3 條）；`AboutSlint` 標示已做到（第 2(a) 條）。判斷記錄於 THIRD_PARTY_NOTICES.txt 與規格 11.1，並註明尚未經 SixtyFPS 確認。公開發布前寄出詢問信，草稿見 [`slint-license-inquiry.md`](slint-license-inquiry.md)。
 - 安裝檔與執行檔都**未經數位簽章**。
 
 ## 6. MSI 實機測試（需要你操作）
@@ -101,7 +121,7 @@ A0、A、B 組全部通過；C 組的**跨語言升級失敗**：以 zh-TW 0.1.1
 
 記錄掃描（`dist\msi-test\*.log`，共 14 個）：「傳回值 3」只出現在預期失敗的 5 個步驟（A0 兩次、A3、B2、C2b）；成功的 9 個步驟沒有失敗的動作，所有記錄都沒有 1926、存取被拒或其他 Windows Installer 錯誤。測試結束後沒有殘留的產品登錄、安裝資料夾或捷徑。
 
-### 6.2 人工操作部分
+### 6.2 人工操作部分（2026-11-30 使用者實測：M1～M8 全部通過，階段 D 驗收完成）
 
 | # | 操作 | 預期 |
 |---|---|---|
@@ -116,7 +136,8 @@ A0、A、B 組全部通過；C 組的**跨語言升級失敗**：以 zh-TW 0.1.1
 
 ## 7. 未完成或未驗證的項目
 
-- MSI 安裝精靈的人工操作項目 M1～M8（第 6.2 節：三種語言的畫面、取消、UAC、安裝後啟動的權限、捷徑、從「設定」解除安裝）。靜默安裝、升級、降版與跨語言阻擋、故障回復、自訂位置、解除安裝已於 6.1.2 實測通過。
+- Slint 授權詢問信：公開發布前由維護者寄出（`docs/slint-license-inquiry.md`），尚未取得 SixtyFPS 的確認。
+- RUSTSEC-2026-0592：0.1.0 不升版（第 4.1 節），等 Slint 下一個修正版再更新。
 - 數位簽章：未簽章，不宣稱已簽章。
 - 裁減建置：只量容量，未做完整功能測試（見 `docs\size-report.md`）。
 - 高 DPI 下的安裝精靈畫面由 Windows Installer 標準對話方塊處理，未另外驗證。
