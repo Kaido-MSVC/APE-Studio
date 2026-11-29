@@ -1,8 +1,19 @@
 # APE Studio
 
-Monkey's Audio（APE）編碼、解碼、驗證及標籤管理工具，提供 GUI（Slint）與 CLI。開發中，尚未發布。
+Monkey's Audio（APE）編碼、解碼、驗證及標籤管理工具，提供 GUI（Slint）與 CLI。0.1.0 為發布候選，尚未正式發布。
 
-技術規格見 [`APE Studio 技術規格.md`](APE%20Studio%20技術規格.md)。
+技術規格見 [`APE Studio 技術規格.md`](APE%20Studio%20技術規格.md)，變更紀錄見 [`CHANGELOG.md`](CHANGELOG.md)。
+
+## 安裝與使用
+
+適用 Windows 10／11 x64。兩種版本內容相同，都已附上需要的 Microsoft Visual C++ Runtime，不需另外安裝。
+
+- **Portable ZIP**（`APE-Studio-<版本>-win-x64.zip`）：解壓縮到任意資料夾，執行 `ape-studio.exe`（GUI）或 `ape-studio-cli.exe`（命令列）。設定儲存在 `%APPDATA%\APE Studio`。
+- **MSI**（`APE-Studio-<版本>-win-x64-<語言>.msi`）：安裝精靈有繁體中文（zh-TW）、英文（en-US）、日文（ja-JP）三種，選一個執行即可，安裝結果相同。預設安裝到 `C:\Program Files\APE Studio`（可自訂，但不能是磁碟根目錄或 Windows 資料夾），可選擇開始功能表與桌面捷徑。安裝新版本時會原地升級並沿用原本的位置；不允許降版。解除安裝請用「設定 > 應用程式」，使用者設定會保留。
+- 下載後可用 `SHA256SUMS.txt` 核對檔案：`Get-FileHash <檔案> -Algorithm SHA256`。
+- 安裝檔與執行檔未經數位簽章，執行時 Windows 可能顯示發行者不明的提示。
+
+CLI 用法見 [`docs/cli.md`](docs/cli.md)。
 
 ## 建置需求
 
@@ -65,6 +76,20 @@ GUI 也接受 `--renderer=skia|femtovg`、`--lang`、`--theme light|dark|system`
 pwsh -File tests\check-translations.ps1 -Root . -WritePot ape-studio.pot
 ```
 
+## 封裝
+
+```cmd
+build.cmd release
+pwsh -File tools\package\package.ps1
+```
+
+產物在 `dist\`：Portable ZIP、三種語言的 MSI、`SHA256SUMS.txt`。腳本會檢查 EXE 版本資源與 CMake 版本一致、以 `dumpbin /dependents` 決定要附的 VC++ Runtime DLL、產生授權文件（`tools\package\collect-licenses.ps1`）、執行 ICE 驗證，並核對 MSI 與 ZIP 內每個檔案的 SHA-256。
+
+- MSI 原始檔在 `installer\`（WiX 7.0.1 + WixToolset.UI.wixext 7.0.1）。
+- MSI 安裝測試：`pwsh -File tools\package\msi-test.ps1`（需系統管理員權限，會實際安裝與解除安裝）。測試前須先產生升級測試用的 0.1.1 與故障回復測試用的 MSI，步驟與人工驗收項目見 [`docs/release-verification.md`](docs/release-verification.md)。
+- 容量比較：[`docs/size-report.md`](docs/size-report.md)；裁減建置（只量容量，不發布）：`pwsh -File tools\build-size-trim.ps1`。
+- 應用程式圖示由 `tools\icon\make-icon.py` 產生（自行繪製，只用 Python 標準函式庫）。
+
 ## 授權
 
-自有程式碼採用 MIT 授權。第三方元件授權於正式發布前整理至 `THIRD_PARTY_NOTICES.txt` 與 `licenses/`。
+自有程式碼採用 MIT 授權（[`LICENSE`](LICENSE)）。第三方元件（Monkey's Audio SDK、Slint、Skia、Rust 套件、Microsoft Visual C++ Runtime 等）不屬於 MIT 授權範圍，各自適用其原始授權，見發布檔內的 `THIRD_PARTY_NOTICES.txt` 與 `licenses/`。

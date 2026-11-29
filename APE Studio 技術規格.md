@@ -550,11 +550,24 @@ Slint 為多重授權，須在正式發布前選定一種並記錄於 THIRD_PART
 
 - 不使用 VC_redist 安裝程式，MSI 也不以 merge module 或 bootstrapper 安裝 VC_redist。
 - 從 `VC\Redist\MSVC\<實際版本>\x64\Microsoft.VC145.CRT\` 複製 GUI 需要的 DLL，放在 `ape-studio.exe` 旁（app-local），ZIP 與 MSI 都附。目前實際版本為 14.52.37025。
-- 散布清單以 `dumpbin /dependents` 對 `ape-studio.exe` 與 `slint_cpp.dll` 的實測結果為準，只放需要的檔案，不整包複製。原型實測需要：`msvcp140.dll`、`vcruntime140.dll`、`vcruntime140_1.dll`。完整功能開發後須重新確認（例如是否新增 `msvcp140_1.dll`、`msvcp140_2.dll`）。
+- 散布清單以 `dumpbin /dependents` 對 `ape-studio.exe` 與 `slint_cpp.dll` 的實測結果為準，只放需要的檔案，不整包複製。原型實測需要：`msvcp140.dll`、`vcruntime140.dll`、`vcruntime140_1.dll`。**0.1.0 實測（階段 D）**：另需 `msvcp140_atomic_wait.dll`（GUI 使用 `std::atomic::wait`／`std::jthread`），共 4 個檔案，版本 14.52.37029.0；封裝腳本每次都以 dumpbin 重新決定。
+- 再散布依據：VS 2026 的 `Licenses\1033\Redist.txt` 指向「Distributable Code for Microsoft Visual Studio 2026」（https://learn.microsoft.com/visualstudio/releases/2026/redistribution ，頁面日期 2025-11-11），其中 `[VisualStudioFolder]\VC\redist` 資料夾條目允許隨程式散布該資料夾與子資料夾中未修改的檔案（`debug_nonredist` 除外）。頁面未逐一列出 DLL 名稱，以資料夾條目為依據，已寫入 THIRD_PARTY_NOTICES.txt。
 - 只使用 `Microsoft.VC145.CRT` 內的原廠檔案，不得使用 `debug_nonredist` 內的檔案，不修改、不重新簽章。
 - CLI 以 `/MT` 靜態連結，不需要這些 DLL（見 2.2）。
 - THIRD_PARTY_NOTICES.txt 列出檔案名稱、版本、來源路徑與適用授權；依規則第 3 節，對開源專案以 Portable ZIP 散布等官方未明確說明的事項，以防禦性宣告公開揭露，不宣稱已取得微軟認可。
 - VC++ Runtime 版本更新時，依規則第 4 節檢查授權與再散布清單是否變更。
+
+### 11.3 封裝實作（階段 D）
+
+依 `D:\tools\msi-packaging-rules.md`。建置：`build.cmd release` → `pwsh -File tools\package\package.ps1`。驗證結果見 `docs/release-verification.md`。
+
+- **版本一致**：CMake `project(VERSION)` 為唯一來源；`cmake/version.rc.in` 產生兩個 EXE 的 VERSIONINFO（CompanyName `Kaido-MSVC`）與圖示；封裝腳本檢查 EXE 版本與 CMake 一致後才封裝，MSI ProductVersion 與檔名使用同一個版本。
+- **發布資料夾**：ZIP 與 MSI 使用同一份（執行檔、`slint_cpp.dll`、VC++ Runtime、`LICENSE`、`THIRD_PARTY_NOTICES.txt`、`licenses/`、`README.md`、`CHANGELOG.md`、`docs/cli.md`）；腳本核對 MSI 內每個檔案的 SHA-256 都與 ZIP 相同。
+- **MSI**：WiX 7.0.1 + WixToolset.UI.wixext 7.0.1；perMachine，預設 `Program Files\APE Studio`，可自訂位置（磁碟根目錄與 Windows 資料夾之下會被拒絕）；`WixUI_FeatureTree`（歡迎、MIT 授權、功能與位置、確認、進度、完成）；功能：主程式（必要）、開始功能表捷徑、桌面捷徑（預設都安裝）；完成畫面的「啟動 APE Studio」在 UI 序列執行，以使用者一般權限啟動。
+- **升級**：UpgradeCode 固定為 `{495997D4-69F9-4D12-9185-356104593308}`，不得變更。ProductCode 由版本產生（UUID v5，名稱空間 `B1A0B9C0-8DD1-4116-9E10-9BA308180FCD`，名稱 `APE Studio/x64/<版本>`）。`MajorUpgrade` 排在 `InstallInitialize` 之後（舊版移除與新版安裝在同一交易內，失敗整體回復）；預設阻擋降版，不允許同版本 MajorUpgrade。安裝位置記在 `HKLM\Software\Kaido-MSVC\APE Studio\InstallFolder`，升級時沿用。
+- **安裝精靈語言**：Windows Installer 沒有依顯示語言自動套用內嵌語言轉換的正式機制，因此提供 zh-TW、en-US、ja-JP 三個獨立 MSI（自訂文字在 `installer/Package.<語言>.wxl`）。同版本三者 ProductCode 相同，Windows Installer 會擋下同版本的另一種語言（1638），不會產生重複的產品登錄；不同版本之間可跨語言升級。
+- **授權文件**：`tools\package\collect-licenses.ps1` 依 release 建置實際的 Cargo 參數執行 `cargo tree -e normal,no-proc-macro`，原樣複製每個 Rust 套件附的授權檔；Skia 與其預建檔可能包含的第三方程式庫保守列入；SPDX 條文取自 `D:\licenses`。
+- **測試用建置**（不可發布）：`-RollbackTest -MsiVersion 0.1.1` 產生在 `InstallFinalize` 前故意失敗的 MSI，用於升級故障回復測試；升級測試的 0.1.1 以暫時修改 CMake 版本建置，測試後改回。
 
 ## 12. 專案限制
 
@@ -624,3 +637,11 @@ Slint 為多重授權，須在正式發布前選定一種並記錄於 THIRD_PART
 |---|---|
 | 5.5.1 | 「WAV／AIFF 內 ID3v2 轉 APE 標籤」由「不在 0.1.0 範圍」改為 0.1.0 實作；encode 預設產生 APE 標籤。原因：驗收時 EAC 抓取的 WAV 編碼後，標籤頁與播放器都看不到中繼資料。 |
 | 5.5.5（新增） | 自行實作 ID3v2.3／2.4 解析器（不移植 MFC 程式碼）；對應規則；ID3v2 優先、沒有時用 LIST INFO（編碼依 5.5.4）；`--no-import-tags` 與 GUI 設定；保留原區塊、解碼逐位元組還原；不可信輸入的長度檢查與上限（標籤 64 MB、frame 16 MB）。 |
+
+### v0.1.0 第六次修訂（2026-11-29，階段 D）
+
+| 節次 | 修訂內容 |
+|---|---|
+| 11.2 | VC++ Runtime 實測為 4 個 DLL（新增 `msvcp140_atomic_wait.dll`）；記錄再散布依據（VS 2026 Distributable Code 的 `VC\redist` 資料夾條目）。 |
+| 11.3（新增） | 封裝實作：版本資源與版本一致檢查、ZIP 與 MSI 共用發布資料夾並核對 SHA-256、MSI 設計（perMachine、FeatureTree 精靈、安裝位置檢查、固定 UpgradeCode、由版本產生的 ProductCode、MajorUpgrade 排程）、三個語言的獨立 MSI、授權文件產生方式、測試用建置。 |
+| 3 | 裁減建置的 preset 名稱為 `size-trim1`、`size-trim2`（`tools\build-size-trim.ps1`），結果見 `docs/size-report.md`。 |

@@ -28,6 +28,7 @@ set(APE_GUI_SOURCES
 
 add_executable(ape-gui WIN32 ${APE_GUI_SOURCES})
 slint_target_sources(ape-gui ui/main.slint)
+ape_add_version_resource(ape-gui ape-studio.exe "APE Studio" "${CMAKE_CURRENT_SOURCE_DIR}/res/app.ico")
 
 # 三語系：與 CLI 共用 lang/<語言>/LC_MESSAGES/ape-studio.po（Slint bundled translations）。
 # 不使用預設的翻譯 context，讓同一個 msgid 在 .slint 與 C++ 共用一筆翻譯。

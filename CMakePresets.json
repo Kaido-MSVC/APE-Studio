@@ -53,10 +53,35 @@
         "APE_STUDIO_BUILD_GUI": false
       }
     }
+    ,
+    {
+      "name": "size-trim1",
+      "displayName": "裁減建置 1（只量容量，不發布）：關閉 interpreter、testing、system-tray、software 渲染器",
+      "description": "規格第 3 節。沿用 release 建置的 Slint 原始碼（需先建置 release），確保與正式建置同一份原始碼與 Cargo.lock。",
+      "inherits": "release",
+      "cacheVariables": {
+        "APE_STUDIO_BUILD_TESTS": false,
+        "FETCHCONTENT_SOURCE_DIR_SLINT": "${sourceDir}/out/build/release/_deps/slint-src",
+        "SLINT_FEATURE_INTERPRETER": false,
+        "SLINT_FEATURE_TESTING": false,
+        "SLINT_FEATURE_SYSTEM_TRAY": false,
+        "SLINT_FEATURE_RENDERER_SOFTWARE": false
+      }
+    },
+    {
+      "name": "size-trim2",
+      "displayName": "裁減建置 2（只量容量，不發布）：裁減建置 1 再關閉 femtovg",
+      "inherits": "size-trim1",
+      "cacheVariables": {
+        "SLINT_FEATURE_RENDERER_FEMTOVG": false
+      }
+    }
   ],
   "buildPresets": [
     { "name": "debug", "configurePreset": "debug" },
     { "name": "release", "configurePreset": "release" },
-    { "name": "release-cli", "configurePreset": "release-cli" }
+    { "name": "release-cli", "configurePreset": "release-cli" },
+    { "name": "size-trim1", "configurePreset": "size-trim1" },
+    { "name": "size-trim2", "configurePreset": "size-trim2" }
   ]
 }

@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  APE Studio MSI（WiX 7.0.1 + WixToolset.UI.wixext 7.0.1）。依 D:\tools\msi-packaging-rules.md：
+  - perMachine，預設安裝到 Program Files\APE Studio，可自訂位置；升級時沿用原安裝位置。
+  - UpgradeCode 固定；ProductCode 由 tools\package\package.ps1 依版本產生（同版本的三種語言相同，
+    因此不同語言的同版本會由 Windows Installer 擋下，避免重複的產品登錄）。
+  - MajorUpgrade 排在 InstallInitialize 之後：舊版移除與新版安裝在同一個交易內，失敗時整體回復。
+  - 預設阻擋降版，不允許同版本 MajorUpgrade。
+  - 使用者設定（%APPDATA%\APE Studio）不屬於安裝內容，解除安裝時保留。
+  建置參數（-d）：ProductVersion、ProductCode、StageDir（發布資料夾）、IconFile、LicenseRtf
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="APE Studio"
+           Manufacturer="Kaido-MSVC"
+           Version="$(ProductVersion)"
+           ProductCode="$(ProductCode)"
+           UpgradeCode="495997D4-69F9-4D12-9185-356104593308"
+           Language="!(loc.PackageLanguage)"
+           Scope="perMachine"
+           Compressed="yes">
+    <SummaryInformation Description="!(loc.PackageDescription)" Manufacturer="Kaido-MSVC" />
+
+    <MajorUpgrade Schedule="afterInstallInitialize"
+                  DowngradeErrorMessage="!(loc.DowngradeError)" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Launch Condition="Installed OR VersionNT64" Message="!(loc.Requires64Bit)" />
+
+    <Icon Id="AppIcon" SourceFile="$(IconFile)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPCOMMENTS" Value="!(loc.PackageDescription)" />
+
+    <!-- 升級或修復時沿用原本的安裝位置 -->
+    <Property Id="INSTALLFOLDER">
+      <RegistrySearch Id="PreviousInstallFolder" Root="HKLM" Key="Software\Kaido-MSVC\APE Studio"
+                      Name="InstallFolder" Type="raw" Bitness="always64" />
+    </Property>
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="APE Studio" />
+    </StandardDirectory>
+
+    <!-- 程式檔案：發布資料夾的全部內容（與 Portable ZIP 相同），ape-studio.exe 另外宣告以供捷徑使用 -->
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Component Id="ApeStudioExe" Bitness="always64">
+        <File Id="ApeStudioExe" Source="$(StageDir)\ape-studio.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="InstallFolderRegistry" Bitness="always64">
+        <RegistryValue Root="HKLM" Key="Software\Kaido-MSVC\APE Studio" Name="InstallFolder"
+                       Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+      </Component>
+      <Files Include="$(StageDir)\**">
+        <Exclude Files="$(StageDir)\ape-studio.exe" />
+      </Files>
+    </ComponentGroup>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut" Bitness="always64">
+        <Shortcut Id="StartMenuShortcut" Name="APE Studio" Description="!(loc.ShortcutDescription)"
+                  Target="[INSTALLFOLDER]ape-studio.exe" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />
+        <RegistryValue Root="HKCU" Key="Software\Kaido-MSVC\APE Studio\Installer" Name="StartMenuShortcut"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="DesktopShortcut" Bitness="always64">
+        <Shortcut Id="DesktopShortcut" Name="APE Studio" Description="!(loc.ShortcutDescription)"
+                  Target="[INSTALLFOLDER]ape-studio.exe" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />
+        <RegistryValue Root="HKCU" Key="Software\Kaido-MSVC\APE Studio\Installer" Name="DesktopShortcut"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="!(loc.FeatureMain)" Description="!(loc.FeatureMainDescription)"
+             Level="1" AllowAbsent="no" Display="expand" ConfigurableDirectory="INSTALLFOLDER">
+      <ComponentGroupRef Id="AppFiles" />
+      <Feature Id="StartMenu" Title="!(loc.FeatureStartMenu)" Description="!(loc.FeatureStartMenuDescription)" Level="1">
+        <ComponentRef Id="StartMenuShortcut" />
+      </Feature>
+      <Feature Id="Desktop" Title="!(loc.FeatureDesktop)" Description="!(loc.FeatureDesktopDescription)" Level="1">
+        <ComponentRef Id="DesktopShortcut" />
+      </Feature>
+    </Feature>
+
+    <!-- 安裝精靈：歡迎 → 授權 → 功能與安裝位置 → 確認 → 進度 → 完成（WixUI 標準對話方塊） -->
+    <ui:WixUI Id="WixUI_FeatureTree" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(LicenseRtf)" />
+
+    <!-- 完成後啟動程式：在 UI 序列（使用者的一般權限程序）執行，不繼承安裝程式的管理員權限。
+         只在新安裝與升級時顯示選項；修復、解除安裝不顯示。 -->
+    <SetProperty Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="!(loc.LaunchAfterInstall)"
+                 Before="CostFinalize" Sequence="ui" Condition="NOT Installed" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <CustomAction Id="LaunchApeStudio" FileRef="ApeStudioExe" ExeCommand="" Return="asyncNoWait" />
+    <UI>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchApeStudio"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+    </UI>
+
+    <!-- 安裝位置檢查（規則第 6 節）：不得安裝到磁碟根目錄（例如 D:\）或 Windows 資料夾之下。
+         在 InstallInitialize 之前檢查，失敗時不會變更任何東西。~<< 為不分大小寫的字首比對。 -->
+    <CustomAction Id="RejectInstallFolder" Error="!(loc.InvalidInstallFolder)" />
+    <InstallExecuteSequence>
+      <Custom Action="RejectInstallFolder" Before="InstallInitialize"
+              Condition="NOT Installed AND (INSTALLFOLDER &gt;&gt; &quot;:\&quot; OR INSTALLFOLDER ~&lt;&lt; WindowsFolder)" />
+    </InstallExecuteSequence>
+
+    <?ifdef RollbackTest?>
+    <!-- 只用於升級故障回復測試（tools\package\package.ps1 -RollbackTest），不出現在發布的 MSI：
+         檔案寫入後在 InstallFinalize 之前故意失敗，確認 Windows Installer 會整體回復到原版本。 -->
+    <CustomAction Id="RollbackTestFail" Directory="INSTALLFOLDER" ExeCommand="cmd.exe /c exit 1"
+                  Execute="deferred" Impersonate="no" Return="check" />
+    <InstallExecuteSequence>
+      <Custom Action="RollbackTestFail" Before="InstallFinalize" Condition="NOT REMOVE" />
+    </InstallExecuteSequence>
+    <?endif?>
+  </Package>
+</Wix>

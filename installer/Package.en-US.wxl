@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Custom installer strings (English). Standard dialog text comes from WixToolset.UI.wixext. -->
+<WixLocalization Culture="en-US" Codepage="1252" xmlns="http://wixtoolset.org/schemas/v4/wxl">
+  <String Id="PackageLanguage" Value="1033" />
+  <String Id="PackageDescription" Value="APE Studio - Monkey's Audio (APE) encoder, decoder, verifier and tag editor" />
+  <String Id="DowngradeError" Value="A newer version of [ProductName] is already installed, so this older version cannot be installed. To use the older version, first uninstall the current version from Settings &gt; Apps." />
+  <String Id="Requires64Bit" Value="[ProductName] requires a 64-bit version of Windows." />
+  <String Id="ShortcutDescription" Value="Encode, decode, verify and tag Monkey's Audio (APE) files" />
+  <String Id="FeatureMain" Value="APE Studio" />
+  <String Id="FeatureMainDescription" Value="The APE Studio application, the command-line tool (ape-studio-cli.exe), documentation and license files." />
+  <String Id="FeatureStartMenu" Value="Start menu shortcut" />
+  <String Id="FeatureStartMenuDescription" Value="Add an APE Studio shortcut to the Start menu." />
+  <String Id="FeatureDesktop" Value="Desktop shortcut" />
+  <String Id="FeatureDesktopDescription" Value="Add an APE Studio shortcut to the desktop." />
+  <String Id="LaunchAfterInstall" Value="Launch APE Studio" />
+  <String Id="InvalidInstallFolder" Value="APE Studio cannot be installed to &quot;[INSTALLFOLDER]&quot;. Choose a folder that is not the root of a drive or inside the Windows folder, for example &quot;C:\Program Files\APE Studio\&quot;." />
+</WixLocalization>

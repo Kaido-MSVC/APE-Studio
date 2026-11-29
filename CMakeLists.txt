@@ -20,6 +20,20 @@ set(APE_STUDIO_BIN_DIR "${CMAKE_BINARY_DIR}/bin")
 option(APE_STUDIO_BUILD_GUI "建置 Slint GUI（需要 Rust 工具鏈）" ON)
 option(APE_STUDIO_BUILD_TESTS "建置測試與比對工具" ON)
 
+# 執行檔的版本資源（VERSIONINFO 與圖示）；版本取自 project()，與 MSI 的 ProductVersion 一致
+function(ape_add_version_resource target filename description icon)
+    set(APE_RC_FILENAME "${filename}")
+    set(APE_RC_DESCRIPTION "${description}")
+    if(icon)
+        set(APE_RC_ICON_LINE "1 ICON \"${icon}\"")
+    else()
+        set(APE_RC_ICON_LINE "")
+    endif()
+    set(rc "${CMAKE_CURRENT_BINARY_DIR}/${target}-version.rc")
+    configure_file("${PROJECT_SOURCE_DIR}/cmake/version.rc.in" "${rc}" @ONLY)
+    target_sources(${target} PRIVATE "${rc}")
+endfunction()
+
 # 三語系翻譯（GUI 與 CLI 共用）：lang/<語言>/LC_MESSAGES/ape-studio.po
 set(APE_LANG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lang")
 

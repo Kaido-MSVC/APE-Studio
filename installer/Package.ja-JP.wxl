@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- インストーラーの独自文字列（日本語）。標準ダイアログの文字列は WixToolset.UI.wixext が提供します。 -->
+<WixLocalization Culture="ja-JP" Codepage="932" xmlns="http://wixtoolset.org/schemas/v4/wxl">
+  <String Id="PackageLanguage" Value="1041" />
+  <String Id="PackageDescription" Value="APE Studio：Monkey's Audio（APE）のエンコード、デコード、検証、タグ編集ツール" />
+  <String Id="DowngradeError" Value="より新しいバージョンの [ProductName] がインストールされているため、古いバージョンはインストールできません。古いバージョンを使う場合は、先に［設定］&gt;［アプリ］から現在のバージョンをアンインストールしてください。" />
+  <String Id="Requires64Bit" Value="[ProductName] には 64 ビット版の Windows が必要です。" />
+  <String Id="ShortcutDescription" Value="Monkey's Audio（APE）のエンコード、デコード、検証、タグ編集" />
+  <String Id="FeatureMain" Value="APE Studio" />
+  <String Id="FeatureMainDescription" Value="APE Studio 本体、コマンドラインツール（ape-studio-cli.exe）、説明書、ライセンス文書。" />
+  <String Id="FeatureStartMenu" Value="スタートメニューのショートカット" />
+  <String Id="FeatureStartMenuDescription" Value="スタートメニューに APE Studio のショートカットを作成します。" />
+  <String Id="FeatureDesktop" Value="デスクトップのショートカット" />
+  <String Id="FeatureDesktopDescription" Value="デスクトップに APE Studio のショートカットを作成します。" />
+  <String Id="LaunchAfterInstall" Value="APE Studio を起動する" />
+  <String Id="InvalidInstallFolder" Value="「[INSTALLFOLDER]」にはインストールできません。ドライブのルートと Windows フォルダー以外の場所（例：「C:\Program Files\APE Studio\」）を選んでください。" />
+</WixLocalization>

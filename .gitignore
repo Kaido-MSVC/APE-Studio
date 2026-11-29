@@ -7,3 +7,6 @@ CMakeUserPresets.json
 
 # 本機作業進度（不納入版本控制）
 /作業進度.md
+
+# 發布產物（tools/package/package.ps1）
+/dist/

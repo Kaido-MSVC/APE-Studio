@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 安裝精靈的自訂文字（繁體中文，台灣用語）。標準對話方塊文字由 WixToolset.UI.wixext 提供。 -->
+<WixLocalization Culture="zh-TW" Codepage="950" xmlns="http://wixtoolset.org/schemas/v4/wxl">
+  <String Id="PackageLanguage" Value="1028" />
+  <String Id="PackageDescription" Value="APE Studio：Monkey's Audio（APE）編碼、解碼、驗證與標籤管理工具" />
+  <String Id="DowngradeError" Value="已安裝較新版本的 [ProductName]，無法安裝舊版本。如需改用舊版本，請先從「設定 &gt; 應用程式」解除安裝目前的版本。" />
+  <String Id="Requires64Bit" Value="[ProductName] 需要 64 位元版本的 Windows。" />
+  <String Id="ShortcutDescription" Value="Monkey's Audio（APE）編碼、解碼、驗證與標籤管理" />
+  <String Id="FeatureMain" Value="APE Studio" />
+  <String Id="FeatureMainDescription" Value="APE Studio 主程式、命令列工具（ape-studio-cli.exe）、說明文件與授權文件。" />
+  <String Id="FeatureStartMenu" Value="開始功能表捷徑" />
+  <String Id="FeatureStartMenuDescription" Value="在開始功能表建立 APE Studio 的捷徑。" />
+  <String Id="FeatureDesktop" Value="桌面捷徑" />
+  <String Id="FeatureDesktopDescription" Value="在桌面建立 APE Studio 的捷徑。" />
+  <String Id="LaunchAfterInstall" Value="啟動 APE Studio" />
+  <String Id="InvalidInstallFolder" Value="不能安裝到「[INSTALLFOLDER]」。請選擇磁碟根目錄與 Windows 資料夾以外的位置，例如「C:\Program Files\APE Studio\」。" />
+</WixLocalization>
