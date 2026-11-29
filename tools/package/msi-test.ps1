@@ -24,10 +24,21 @@ $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 if (-not $admin) { throw "請以系統管理員身分執行 PowerShell 7 再執行本腳本" }
 
 $UpgradeCode = "{495997D4-69F9-4D12-9185-356104593308}"
-$msi010 = { param($c) (Resolve-Path "$Dist\APE-Studio-0.1.0-win-x64-$c.msi").Path }
-$msi011 = { param($c) (Resolve-Path "$Dist\upgrade-test\0.1.1\APE-Studio-0.1.1-win-x64-$c.msi").Path }
+# 0.1.1 起：舊版為正式發布的 0.1.0（dist\previous\0.1.0\，與備份 APE-Studio-0.1.0-dist.zip 相同），
+# 新版為正式的 0.1.1（dist\ 最上層）。故障回復測試用 0.1.1 程式碼另外產生（-RollbackTest，不可發布）。
+$msi010 = { param($c) (Resolve-Path "$Dist\previous\0.1.0\APE-Studio-0.1.0-win-x64-$c.msi").Path }
+$msi011 = { param($c) (Resolve-Path "$Dist\APE-Studio-0.1.1-win-x64-$c.msi").Path }
 $msiFail = (Resolve-Path "$Dist\upgrade-test\rollback\APE-Studio-0.1.1-win-x64-rollbacktest-zh-TW.msi").Path
-$stageCount = @(Get-ChildItem -Recurse -File "$Dist\stage\APE-Studio-0.1.0-win-x64").Count
+# 各版本安裝後應有的檔案數（與該版本的 Portable ZIP 相同）
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+function Get-ZipFileCount([string] $zip) {
+    $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip).Path)
+    try { @($archive.Entries | Where-Object { $_.Name -ne "" }).Count } finally { $archive.Dispose() }
+}
+$fileCounts = @{
+    "0.1.0" = Get-ZipFileCount "$Dist\previous\0.1.0\APE-Studio-0.1.0-win-x64.zip"
+    "0.1.1" = Get-ZipFileCount "$Dist\APE-Studio-0.1.1-win-x64.zip"
+}
 
 $logDir = Join-Path $root "$Dist\msi-test"
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
@@ -66,7 +77,8 @@ function Test-Installed([string] $folder, [string] $version, [string] $what, [bo
     Check ($p.Count -eq 1 -and $p[0].Version -eq $version) "$what：只有一筆產品登錄，版本 $version（實際 $(($p | ForEach-Object { "$($_.Version)/$($_.Language)" }) -join ', ')）"
     $exe = Join-Path $folder "ape-studio.exe"
     Check ((Test-Path -LiteralPath $exe) -and (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion -eq $version.Substring(0, 5)) "$what：$exe 存在"
-    Check (@(Get-ChildItem -Recurse -File -LiteralPath $folder).Count -eq $stageCount) "$what：安裝資料夾有 $stageCount 個檔案（與 ZIP 相同）"
+    $expected = $fileCounts[$version]
+    Check (@(Get-ChildItem -Recurse -File -LiteralPath $folder).Count -eq $expected) "$what：安裝資料夾有 $expected 個檔案（與 $version 的 ZIP 相同）"
     Check ((Get-InstallFolder) -eq ($folder.TrimEnd("\") + "\")) "$what：登錄的安裝位置為 $folder"
     Check (Test-Path -LiteralPath $startMenu) "$what：開始功能表捷徑存在"
     Check ((Test-Path -LiteralPath $desktopLnk) -eq $desktop) "$what：桌面捷徑$(if ($desktop) { '存在' } else { '不存在（未選取）' })"

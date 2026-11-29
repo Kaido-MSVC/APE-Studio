@@ -1214,3 +1214,28 @@ msgstr "ID3v2 フレームの後にある認識できないデータを無視し
 
 msgid "Unsupported ID3v2 version 2.{0}.{1}"
 msgstr "未対応の ID3v2 バージョン 2.{0}.{1} です"
+
+# 0.1.1 セキュリティ修正
+msgid "APL link files are read-only; tags cannot be written"
+msgstr "APL リンクファイルは読み取り専用のため、タグを書き込めません"
+
+msgid "Image File= is not valid UTF-8, or contains characters the SDK cannot represent"
+msgstr "Image File= が有効な UTF-8 ではないか、SDK で表現できない文字を含んでいます"
+
+msgid "Tags cannot be written to this APE file: it is older than 3.98 and the end of the audio data cannot be determined"
+msgstr "この APE ファイルにはタグを書き込めません：3.98 より前の形式で、音声データの終端位置を確認できません"
+
+msgid "Tags in this file can only be viewed: APL link files are read-only, and APE files older than 3.98 do not record where the audio data ends."
+msgstr "このファイルのタグは表示のみです：APL リンクファイルは読み取り専用で、3.98 より前の APE ファイルは音声データの終端位置を記録していません。"
+
+msgid "The output path points to one of the source files; it was not overwritten"
+msgstr "出力先が入力ファイルのいずれかを指しているため、上書きしませんでした"
+
+msgid "The seek table is shorter than the number of frames; the file is damaged"
+msgstr "シークテーブルの項目数がフレーム数より少ないため、ファイルが破損しています"
+
+msgid "Wait until the tags have been saved."
+msgstr "タグの保存が終わるまでお待ちください。"
+
+msgid "{0} seek table entries for {1} frames: {2}"
+msgstr "シークテーブルの項目は {0} 個、フレームは {1} 個です：{2}"

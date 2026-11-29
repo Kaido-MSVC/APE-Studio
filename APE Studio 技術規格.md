@@ -1,4 +1,4 @@
-# APE Studio 技術規格 v0.1.0
+# APE Studio 技術規格 v0.1.1
 
 ## 1. 專案定位
 
@@ -150,7 +150,7 @@ WAV／AIFF 內的 ID3v2 與 LIST INFO 預設轉成 APEv2 標籤（5.5.5）。
 | 舊版標籤 | 讀取 APEv1（依系統 ANSI 字碼頁）與 ID3v1；存檔一律寫成 APEv2.0 | `CAPETag::Analyze` |
 | 專輯封面 | 讀寫 `Cover Art (front)`（SDK 標準欄位）；`Cover Art (back)` 等其他名稱標註為「業界慣例」，同樣以二進位欄位讀寫；可匯出圖片 | 內容為「副檔名 + `\0` + 圖片資料」；舊檔第一段可能是檔名，讀取時取最後一個點之後的部分 |
 | CUE | 以 `Cuesheet` 文字欄位讀寫（foobar2000／EAC 慣例，SDK 無專屬支援）；可匯入、匯出 `.cue` 檔；不解析 CUE 內容 | 一般文字欄位 |
-| APL | 只做讀取（解碼、驗證、資訊、標籤），交給 SDK 前先經 ape-core 安全檢查（見 5.5.3） | MACLib `CAPELink` |
+| APL | 只做讀取（解碼、驗證、資訊、標籤），交給 SDK 前先經 ape-core 安全檢查（見 5.5.3）。標籤寫入一律拒絕（`apl_read_only`；0.1.1 起實際強制，0.1.0 的實作仍允許寫入） | MACLib `CAPELink` |
 | 由 CUE 產生 APL | **延到 0.2.0**（MACLib 不提供，官方實作在 MFC GUI 的 `APLHelper`，需自行實作；0.2.0 以 UTF-8 寫入 `Image File=`） | — |
 | WAV／AIFF 內 ID3v2、LIST INFO 轉 APE 標籤 | **0.1.0 實作**（第五次修訂拉回）：ape-core 自行實作 ID3v2.3／2.4 解析器，見 5.5.5 | MACLib 不提供；官方實作在 MFC GUI 的 `CID3v2Tag`，**不移植** |
 
@@ -169,17 +169,22 @@ WAV／AIFF 內的 ID3v2 與 LIST INFO 預設轉成 APEv2 標籤（5.5.5）。
 - `--keep-id3v1`：寫入 APEv2 後把原本的 ID3v1（128 位元組）原樣附加回檔尾。
 - 唯讀欄位（`TAG_FIELD_FLAG_READ_ONLY`）預設不得修改，回報錯誤。
 - 標籤範圍檢查（實作時依 SDK 原始碼發現）：SDK 的 `CAPETag::Remove` 依 footer 宣告的大小直接截斷檔案，沒有檢查是否截到音訊；宣告大小超出檔案時，`Seek` 失敗後會無限迴圈。因此 ape-core 寫入前依 `Remove` 的迴圈規則模擬截斷位置，並與 APE 描述區塊算出的音訊結尾比較；超出檔案或與音訊重疊時回報 `tag_overlaps_audio`，不呼叫 SDK。同一檢查也套用到 decode、convert（SDK 會依錯誤的標籤大小輸出錯誤的尾端資料或標籤）與 verify（判定為損毀，結束代碼 3）。
+- 只有能可靠取得音訊結尾的檔案才寫入標籤（0.1.1）：3.98 以後的 APE 由描述區塊計算音訊結尾（ape-core 自行解析，與 SDK `APE_INFO_FILE_INFO` 相同的公式）；3.98 以前沒有描述區塊的 APE 一律拒絕寫入（`tag_legacy_format`），不交給 SDK；APL 依 5.5.1 唯讀（`apl_read_only`）。這兩種檔案仍可讀取與匯出，GUI 標籤頁顯示「只能檢視」。
 - 欄位結構損毀（例如欄位大小異常）時，讀取回報 `corrupt` 並列出可讀的欄位；`tag set` 拒絕寫入（`corrupt_tag`），`tag clear` 可清除。
+- GUI 儲存時只送出實際變更的欄位（0.1.1）：沒有編輯過的欄位不寫入，保留檔案中的原始值（含分號、前後空白、NUL 分隔的多值與空值）；改名但值未變時沿用原始值；標籤損毀需整個重寫時，未編輯的欄位以原始值寫回。背景匯入（封面、CUE）與儲存只套用到發起時的文件，儲存中不換檔。
 - ID3v1 併入規則：同時有 APE 標籤與 ID3v1 時，只採用 APE 標籤內實際存在的欄位（不讓 SDK 由 ID3v1 帶入的欄位混入）；只有 ID3v1 時轉為 APEv2，略過 SDK 為空白 ID3v1 填入的 `Genre=Undefined`、`Track=0`。
 
 #### 5.5.3 APL 安全檢查
 
 SDK 13.50 的 `CAPELink::ParseData` 把 `Image File=` 一行複製到 `char[MAX_PATH + 1]` 時沒有檢查長度（最多讀入 4096 位元組），後續 `wcscpy_s` 遇到過長路徑也會使程式中止。因此任何 `.apl` 檔交給 SDK 前，ape-core 先依相同規則自行解析並檢查：
 
+- **檢查範圍與 SDK 一致**（0.1.1）：哪些檔案是 APL，依 SDK `CreateIAPEDecompress` 的規則判斷（從整個路徑字串最後一個「.」起比對 `.apl`，例如檔名就是 `.apl` 也算）；另外前 4096 位元組含 `[Monkey's Audio Image Link File]` 的檔案也一律檢查。
+- **檢查的路徑就是 SDK 開啟的路徑**（0.1.1）：`Image File=` 必須是有效的 UTF-8（拒絕過長編碼與代理字元）且只含 BMP 字元；之後的判斷一律使用與 SDK `GetUTFNFromUTF8` 逐位元相同的解碼結果，組合後的路徑即 SDK 實際開啟的映像檔。
 - `Image File=` 一行不得超過 259 位元組；`.apl` 檔本身的路徑、以及組合後的映像檔路徑都不得超過 259 個字元。
-- **只限 APL 檔內 `Image File=` 的值**：以 `\\` 或 `//` 開頭（UNC、`\\?\`、`\\.\` 裝置路徑）一律拒絕，避免不可信的 APL 讓程式連線到網路位置。
+- **只限 APL 檔內 `Image File=` 的值**：以 `\\` 或 `//` 開頭（UNC、`\\?\`、`\\.\` 裝置路徑）或 `\??\`（NT 物件路徑，0.1.1）一律拒絕，避免不可信的 APL 讓程式連線到網路位置。
 - 一般輸入路徑（使用者直接指定的檔案或資料夾，包括 `.apl` 檔本身的位置）仍支援 UNC；`Image File=` 為相對檔名時，相對於 `.apl` 所在資料夾解析，該資料夾是 UNC 也可以。
 - 不符合時回報錯誤 `invalid_apl`，不呼叫 SDK。
+- **seek table**（0.1.1）：SDK 13.50 依 seek table 的長度配置陣列，卻以音框數作為索引上限（堆積越界讀取，見 `docs/sdk-issues.md` 第 5 項）。所有開啟 SDK 解碼器的入口（資訊、解碼、轉換、驗證、標籤）都先由 ape-core 依 SDK 的規則解析檔頭（APL 檢查其映像檔），項目數為負或少於音框數時回報 `invalid_seek_table`，verify 判定為損毀。
 
 #### 5.5.4 CUE 匯入與匯出的編碼
 
@@ -307,7 +312,7 @@ Skia 在 Windows 上透過 wgpu 使用 D3D12（相依 `d3d12.dll`、`D3DCOMPILER
 - 解碼。
 - 轉換。
 - 驗證。
-- 標籤管理。
+- 標籤管理。封面預覽（0.1.1）：來源圖片的寬或高超過 16,384、像素總數超過 6,400 萬時不解碼；預覽長邊上限 1,024（預設 512）；縮圖失敗時顯示預設圖，不改用原始尺寸配置像素緩衝區。預覽失敗不影響封面的匯出與刪除。
 - 音訊資訊。
 - 設定。
 - 關於與授權。
@@ -411,7 +416,7 @@ CLI 不應依賴 Slint GUI 函式庫。
   - SDK 執行緒數設定方式（已依 SDK 13.50 原始碼確認）：編碼使用 `CompressFileW2` 的 `nThreads` 參數；解碼與驗證使用解碼器的 `SetNumberOfThreads()`。
 - 依 SDK 能力提供工作取消。
 - 取消或失敗時清理未完成的輸出。
-- 不得破壞既有來源檔案。
+- 不得破壞既有來源檔案。0.1.1 起具體規則：批次派工前以 `GetFileInformationByHandle` 收集整批來源檔的磁碟區序號與檔案索引（APL 另加入 SDK 實際開啟的映像檔），任何輸出（含封面與 CUE 匯出）指到其中一個來源時一律拒絕（`output_is_source`），不論覆寫政策；硬連結、8.3 短檔名、大小寫差異、junction、`\\?\` 字首等別名都視為同一個檔案。
 - 預設不得無提示覆寫既有檔案。
 - 保持合理的記憶體占用。
 - 不重複實作官方 SDK 已提供的功能。
@@ -659,3 +664,18 @@ Slint 為多重授權，須在正式發布前選定一種並記錄於 THIRD_PART
 |---|---|
 | 11.1 | 記錄 0.1.0 採用 Slint Royalty-free 2.0 的判斷與理由（`slint_cpp.dll` 依官方文件隨程式散布、不把 Slint API 提供給第三方、已有 AboutSlint 標示），尚未經 SixtyFPS 確認；已於 2026-11-30 在 GitHub Discussions 詢問（slint-ui/slint#15247），等候回覆，不另外寄信。 |
 | 10 | RUSTSEC-2026-0592（url 2.5.8）不升版：程式碼搜尋確認散布的程式不呼叫 `Url::origin`／`quirks::origin`，等 Slint 下一個修正版再更新。見 `docs/release-verification.md` 第 4 節。 |
+
+### v0.1.1 修訂（2026-11-30，外部安全審查報告查證）
+
+版本號升為 v0.1.1（安全修正版）。依外部審查報告逐項查證（結論見 `docs/release-verification.md` 第 8 節），修正確認成立的項目。
+
+| 節次 | 修訂內容 |
+|---|---|
+| 8 | 「不得破壞既有來源檔案」的具體規則：派工前收集整批來源的檔案身分（磁碟區序號＋檔案索引），輸出與封面／CUE 匯出指到任何來源時一律拒絕（`output_is_source`），涵蓋硬連結、8.3 短檔名、大小寫、junction、`\\?\` 字首等別名。 |
+| 5.5.1 | APL 的標籤寫入一律拒絕（`apl_read_only`）。0.1.0 的規格已規定 APL 唯讀，但實作仍允許寫入。 |
+| 5.5.2 | 3.98 以前的 APE 無法可靠取得音訊結尾，標籤寫入一律拒絕（`tag_legacy_format`）；音訊結尾改由 ape-core 自行解析描述區塊。GUI 儲存只送出實際變更的欄位；背景匯入與儲存只套用到發起時的文件。 |
+| 5.5.3 | APL 的判定規則與路徑解碼改為與 SDK 完全一致（含依內容檔頭判斷）；`Image File=` 須為嚴格 UTF-8、只含 BMP 字元；另拒絕 `\??\`。新增 seek table 檢查（`invalid_seek_table`）。 |
+| 6.2 | 封面預覽：來源寬高上限 16,384、像素總數上限 6,400 萬、預覽長邊上限 1,024；縮圖失敗時顯示預設圖，不配置原始尺寸的緩衝區。 |
+| 7 | CLI `tag` 批次在處理每個檔案前檢查 Ctrl+C，取消時結束代碼 130。 |
+| 9 | 新增 `security` 測試組與 `asan` preset（AddressSanitizer，只跑惡意測試檔）。 |
+| 11 | 0.1.0 的產物移到 `dist\previous\0.1.0\` 作為升級測試的舊版；MSI 升級測試改為正式 0.1.0 → 正式 0.1.1。 |

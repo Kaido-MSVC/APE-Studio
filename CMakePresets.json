@@ -55,6 +55,16 @@
     }
     ,
     {
+      "name": "asan",
+      "displayName": "AddressSanitizer（只建置 CLI 與測試，不發布）",
+      "description": "0.1.1：以 /fsanitize=address 建置 ape-core、SDK、CLI 與測試工具，只用來跑惡意測試檔（tests/security-tests.ps1 -MaliciousOnly）。",
+      "inherits": "release",
+      "cacheVariables": {
+        "APE_STUDIO_BUILD_GUI": false,
+        "APE_STUDIO_ASAN": true
+      }
+    },
+    {
       "name": "size-trim1",
       "displayName": "裁減建置 1（只量容量，不發布）：關閉 interpreter、testing、system-tray、software 渲染器",
       "description": "規格第 3 節。沿用 release 建置的 Slint 原始碼（需先建置 release），確保與正式建置同一份原始碼與 Cargo.lock。",
@@ -81,6 +91,7 @@
     { "name": "debug", "configurePreset": "debug" },
     { "name": "release", "configurePreset": "release" },
     { "name": "release-cli", "configurePreset": "release-cli" },
+    { "name": "asan", "configurePreset": "asan" },
     { "name": "size-trim1", "configurePreset": "size-trim1" },
     { "name": "size-trim2", "configurePreset": "size-trim2" }
   ]

@@ -3,11 +3,15 @@
 // APE Studio 共用核心：GUI 與 CLI 都只透過這裡使用 Monkey's Audio SDK。
 // 所有字串（訊息、UTF-8 路徑）一律為 UTF-8。
 
+#include <array>
+#include <compare>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
+#include <set>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -60,6 +64,10 @@ inline constexpr int invalid_image = 9013;
 inline constexpr int field_not_found = 9014;
 inline constexpr int cue_decode = 9015;
 inline constexpr int tag_write = 9016;
+inline constexpr int output_is_source = 9017;     // 輸出指到同一批次的某個來源檔
+inline constexpr int apl_read_only = 9018;        // APL 連結檔只能讀取（規格 5.5.1）
+inline constexpr int tag_legacy_format = 9019;    // 舊版 APE 無法確認音訊結尾，不寫入標籤
+inline constexpr int invalid_seek_table = 9020;   // seek table 項目數少於音框數
 } // namespace errc
 
 struct Error {
@@ -79,10 +87,34 @@ enum class Status {
 };
 std::string_view status_name(Status status);
 
+// 檔案的實際身分：磁碟區序號＋檔案索引（GetFileInformationByHandle／FileIdInfo）。
+// 硬連結、8.3 短檔名、大小寫差異、junction／符號連結、\\?\ 字首等別名都會得到同一個值。
+struct FileId {
+    std::uint64_t volume = 0;
+    std::array<std::uint8_t, 16> index{};
+    auto operator<=>(const FileId&) const = default;
+};
+// 檔案不存在或無法開啟時回傳 nullopt
+std::optional<FileId> file_id(const std::filesystem::path& path);
+
+// 一次批次的所有來源檔（派工前收集）。輸出指到其中任何一個時一律拒絕（errc::output_is_source）。
+class SourceSet {
+public:
+    // 加入來源檔；APL 連結檔另外加入 SDK 實際會開啟的映像檔
+    void add(const std::filesystem::path& input);
+    bool contains(const std::filesystem::path& path) const;
+    bool contains(const FileId& id) const { return ids_.contains(id); }
+    bool empty() const { return ids_.empty(); }
+
+private:
+    std::set<FileId> ids_;
+};
+
 struct RunOptions {
     int threads = 1;                          // SDK 內部執行緒數
     std::stop_token stop;                     // 取消
     std::function<void(double)> progress;     // 0.0～1.0；在工作執行緒上呼叫
+    std::shared_ptr<const SourceSet> sources; // 同一批次的來源檔；輸出不得指到其中任何一個
 };
 
 // encode 時把 WAV／AIFF 內的中繼資料轉成 APEv2 標籤的結果（規格 5.5.5）
@@ -125,9 +157,27 @@ struct FileInfo {
 
 std::expected<FileInfo, Error> read_info(const std::filesystem::path& ape_file);
 
-// .apl 檔交給 SDK 前的安全檢查（規格 5.5.3）；非 .apl 檔回傳 nullopt
+// SDK 13.50 CreateIAPEDecompress 依檔名決定的處理方式：從整個路徑字串最後一個「.」起，
+// 以 towlower 逐字比對 ".apl"、".mac"、".ape"（與 std::filesystem 的副檔名規則不同，例如檔名 ".apl"）。
+enum class SdkFileKind { apl, ape, other };
+SdkFileKind sdk_file_kind(const std::filesystem::path& file);
+bool is_apl_path(const std::filesystem::path& file);  // sdk_file_kind == apl
+
+// 與 SDK CAPECharacterHelper::GetUTFNFromUTF8 逐位元相同的 UTF-8 解碼（不驗證、不取代無效序列）
+std::wstring sdk_utf8_to_wide(std::string_view text);
+
+// APL 交給 SDK 前的安全檢查（規格 5.5.3）。SDK 會當成 APL 的檔名，或前 4096 位元組含連結檔頭的檔案都會檢查；
+// 檢查的對象是 SDK 實際會開啟的映像檔路徑。其他檔案回傳 nullopt。
 std::optional<Error> validate_apl(const std::filesystem::path& file);
-bool is_apl_path(const std::filesystem::path& file);
+// SDK 會把 file 當成 APL 連結檔時，回傳它實際開啟的映像檔路徑（已通過 validate_apl 的檔案才有意義）
+std::optional<std::filesystem::path> apl_image_path(const std::filesystem::path& file);
+
+// SDK 13.50 依 seek table 的長度配置表格，卻以音框數作為索引上限（docs/sdk-issues.md）。
+// 交給 SDK 解碼前確認表格項目數不少於音框數；不是 APE 檔或 SDK 本身就會拒絕的檔案回傳 nullopt。
+std::optional<Error> check_seek_table(const std::filesystem::path& ape_file);
+
+// 交給 SDK 開啟前的全部檢查：APL（含映像檔）與 seek table
+std::optional<Error> check_sdk_input(const std::filesystem::path& file);
 
 // 依 SDK 格式旗標回傳原始容器的副檔名（含點），例如 ".wav"、".aiff"
 std::string_view container_extension(int format_flags);

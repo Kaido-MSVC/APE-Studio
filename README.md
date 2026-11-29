@@ -1,6 +1,6 @@
 # APE Studio
 
-Monkey's Audio（APE）編碼、解碼、驗證及標籤管理工具，提供 GUI（Slint）與 CLI。0.1.0 為發布候選，尚未正式發布。
+Monkey's Audio（APE）編碼、解碼、驗證及標籤管理工具，提供 GUI（Slint）與 CLI。0.1.1（安全修正版）為發布候選，尚未正式發布。
 
 技術規格見 [`APE Studio 技術規格.md`](APE%20Studio%20技術規格.md)，變更紀錄見 [`CHANGELOG.md`](CHANGELOG.md)。
 
@@ -52,11 +52,12 @@ ctest --output-on-failure
 - 測試只讀取官方安裝資料夾，不在其中寫入任何檔案。
 - 標籤轉換（ID3v2／LIST INFO → APEv2）另用一個 EAC 抓取的實際 WAV 測試，路徑由 CMake 快取變數 `APE_STUDIO_EAC_SAMPLE` 指定。測試只讀取並複製該檔案，找不到時略過這組測試並註明。
 
-CTest 共有三組：
+CTest 共有四組：
 
 | 名稱 | 內容 |
 |---|---|
 | `integration` | CLI 主要流程、官方 MAC.exe 交叉驗證、標籤、encode 的標籤轉換（含損毀的 ID3v2）、安全測試、多語系 |
+| `security` | 0.1.1 安全修正的回歸測試（`tests\security-tests.ps1`）：來源檔保護、CLI tag 取消、APL／seek table／PNG 惡意測試檔、標籤寫入限制、GUI 的資料處理（`gui_logic_tests`） |
 | `gui` | GUI 與 CLI 輸出逐位元組一致、渲染器備援（預檢失敗、啟動中途失敗、重新嘗試 Skia、版本變更）。需要互動式桌面，會短暫開啟 GUI 視窗 |
 | `translations` | GUI 與 CLI 用到的每個原文都有繁體中文與日文翻譯 |
 
@@ -86,7 +87,8 @@ pwsh -File tools\package\package.ps1
 產物在 `dist\`：Portable ZIP、三種語言的 MSI、`SHA256SUMS.txt`。腳本會檢查 EXE 版本資源與 CMake 版本一致、以 `dumpbin /dependents` 決定要附的 VC++ Runtime DLL、產生授權文件（`tools\package\collect-licenses.ps1`）、執行 ICE 驗證，並核對 MSI 與 ZIP 內每個檔案的 SHA-256。
 
 - MSI 原始檔在 `installer\`（WiX 7.0.1 + WixToolset.UI.wixext 7.0.1）。
-- MSI 安裝測試：`pwsh -File tools\package\msi-test.ps1`（需系統管理員權限，會實際安裝與解除安裝）。測試前須先產生升級測試用的 0.1.1 與故障回復測試用的 MSI，步驟與人工驗收項目見 [`docs/release-verification.md`](docs/release-verification.md)。
+- MSI 安裝測試：`pwsh -File tools\package\msi-test.ps1`（需系統管理員權限，會實際安裝與解除安裝）。升級測試以 `dist\previous\0.1.0\` 的正式 0.1.0 MSI 為舊版、`dist\` 的 0.1.1 為新版；測試前須先產生故障回復測試用的 MSI，步驟與人工驗收項目見 [`docs/release-verification.md`](docs/release-verification.md)。
+- AddressSanitizer：`asan` preset（只建置 CLI 與測試），在 VS 開發環境執行 `pwsh -File tests\security-tests.ps1 -BinDir out\build\asan\bin -RefDir out\build\asan\reference -WorkDir out\build\asan\test-work -MaliciousOnly -Asan`，只跑惡意測試檔。
 - 容量比較：[`docs/size-report.md`](docs/size-report.md)；裁減建置（只量容量，不發布）：`pwsh -File tools\build-size-trim.ps1`。
 - 應用程式圖示由 `tools\icon\make-icon.py` 產生（自行繪製，只用 Python 標準函式庫）。
 

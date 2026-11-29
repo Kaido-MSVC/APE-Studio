@@ -206,28 +206,23 @@ std::expected<Layout, Error> analyze_layout(const fs::path& file)
     return layout;
 }
 
-// APE 檔（3.98 以後有描述區塊）的音訊資料結尾位置；舊檔回傳 nullopt
+// APE 檔（3.98 以後有描述區塊）的音訊資料結尾位置；舊檔回傳 nullopt。
+// 自行解析檔頭（與 SDK 的 APE_INFO_FILE_INFO 相同的計算），不經過 SDK：encode 的暫存檔副檔名不是 .ape，
+// seek table 不完整的檔案也不應交給 SDK。
 std::optional<std::int64_t> audio_end_offset(const fs::path& file)
 {
-    int error = APE_ERROR_SUCCESS;
-    std::unique_ptr<APE::IAPEDecompress> decoder(CreateIAPEDecompress(file.c_str(), &error, true, false, false));
-    if (!decoder)
+    if (check_seek_table(file))
         return std::nullopt;
-    const auto* info = reinterpret_cast<const APE::APE_FILE_INFO*>(decoder->GetInfo(APE::IAPEInfo::APE_INFO_FILE_INFO));
-    if (info == nullptr || info->spAPEDescriptor == APE_NULL)
+    const auto facts = detail::read_ape_header(file);
+    if (!facts)
         return std::nullopt;
-    const APE::APE_DESCRIPTOR* d = info->spAPEDescriptor;
-    return static_cast<std::int64_t>(info->nJunkHeaderBytes) + d->nDescriptorBytes + d->nHeaderBytes +
-           d->nSeekTableBytes + d->nHeaderDataBytes +
-           ((static_cast<std::int64_t>(d->nAPEFrameDataBytesHigh) << 32) | d->nAPEFrameDataBytes) +
-           d->nTerminatingDataBytes;
+    return facts->audio_end;
 }
 
+// 與 SDK 的檔名分類一致（例如檔名 ".ape" 也會被 SDK 當成 APE）
 bool is_ape_extension(const fs::path& file)
 {
-    std::wstring extension = file.extension().native();
-    CharLowerBuffW(extension.data(), static_cast<DWORD>(extension.size()));
-    return extension == L".ape" || extension == L".mac";
+    return sdk_file_kind(file) == SdkFileKind::ape;
 }
 
 // 標籤操作的對象必須是 APE 或 APL；不允許把 APE 標籤加到 WAV 等其他檔案
@@ -423,9 +418,20 @@ std::expected<TagInfo, Error> read_tags(const fs::path& file)
     return info;
 }
 
+std::optional<Error> check_tag_write_supported(const fs::path& file)
+{
+    if (is_apl_path(file))
+        return make_error(errc::apl_read_only, path_to_utf8(file));
+    if (!audio_end_offset(file))
+        return make_error(errc::tag_legacy_format, path_to_utf8(file));
+    return std::nullopt;
+}
+
 std::expected<TagWriteResult, Error> write_tags(const fs::path& file, const TagEdit& edit)
 {
     if (auto error = check_tag_target(file))
+        return std::unexpected(*std::move(error));
+    if (auto error = check_tag_write_supported(file))
         return std::unexpected(*std::move(error));
     return detail::write_tags_unchecked(file, edit);
 }
@@ -448,8 +454,15 @@ std::expected<TagWriteResult, Error> detail::write_tags_unchecked(const fs::path
         return std::unexpected(layout.error());
     if (layout->overlaps)
         return std::unexpected(make_error(errc::tag_overlaps_audio, path_to_utf8(file)));
-    if (auto error = check_tag_region(file))
-        return std::unexpected(*std::move(error));
+    // SDK 存檔時會把檔案截到 region_start：必須能可靠取得音訊結尾，且截斷位置不在音訊範圍內。
+    // APL 依規格唯讀；舊版 APE（沒有描述區塊）無法證明截斷位置，一律拒絕，不交給 SDK。
+    if (is_apl_path(file))
+        return std::unexpected(make_error(errc::apl_read_only, path_to_utf8(file)));
+    const auto audio_end = audio_end_offset(file);
+    if (!audio_end)
+        return std::unexpected(make_error(errc::tag_legacy_format, path_to_utf8(file)));
+    if (layout->region_start < *audio_end)
+        return std::unexpected(make_error(errc::tag_overlaps_audio, path_to_utf8(file)));
     if (layout->corrupt && !edit.clear)
         return std::unexpected(make_error(errc::corrupt_tag, path_to_utf8(file)));
 

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 4.5)
 
 project(APEStudio
-    VERSION 0.1.0
+    VERSION 0.1.1
     DESCRIPTION "Monkey's Audio (APE) encoder, decoder and tag manager"
     LANGUAGES C CXX)
 
@@ -19,6 +19,12 @@ set(APE_STUDIO_BIN_DIR "${CMAKE_BINARY_DIR}/bin")
 
 option(APE_STUDIO_BUILD_GUI "建置 Slint GUI（需要 Rust 工具鏈）" ON)
 option(APE_STUDIO_BUILD_TESTS "建置測試與比對工具" ON)
+# AddressSanitizer 建置（只用於惡意測試檔的記憶體安全檢查，不發布）：CMakePresets.json 的 asan preset
+option(APE_STUDIO_ASAN "以 MSVC /fsanitize=address 建置（含 SDK）" OFF)
+if(APE_STUDIO_ASAN)
+    add_compile_options(/fsanitize=address /Zi)
+    add_link_options(/INCREMENTAL:NO /DEBUG)
+endif()
 
 # 執行檔的版本資源（VERSIONINFO 與圖示）；版本取自 project()，與 MSI 的 ProductVersion 一致
 function(ape_add_version_resource target filename description icon)

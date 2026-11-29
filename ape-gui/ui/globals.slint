@@ -68,10 +68,12 @@ export global Tags {
     in property <[TagRow]> rows;
     in property <bool> has-id3v1;
     in property <bool> corrupt;
-    in property <bool> blocked;                // 標籤範圍異常，不允許寫入
+    in property <bool> blocked;                // 不允許寫入（標籤範圍異常，或格式只能讀取）
+    in property <bool> read-only-format;       // APL 或 3.98 以前的 APE：只能讀取（規格 5.5.1）
     in property <bool> dirty;
     in property <image> cover;
-    in property <bool> has-cover;
+    in property <bool> has-cover;               // 這個欄位有封面資料（可匯出、刪除）
+    in property <bool> cover-preview;           // 預覽已解碼；縮圖失敗或超過上限時顯示預設圖
     in property <string> cover-info;
     in-out property <int> cover-slot: 0;       // 0 front（SDK 標準）、1 back（業界慣例）
     in property <string> cuesheet-info;

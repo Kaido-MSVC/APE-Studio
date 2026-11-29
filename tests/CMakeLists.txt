@@ -4,6 +4,33 @@ target_link_options(wavtool PRIVATE /ENTRY:wmainCRTStartup)
 set_target_properties(wavtool PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/reference")
 
+# Ctrl+Break 測試器（0.1.1 第 4 項：CLI tag 批次取消）
+add_executable(ctrlbreak tools/ctrlbreak.cpp)
+target_compile_options(ctrlbreak PRIVATE /W4 /permissive- /utf-8)
+target_compile_definitions(ctrlbreak PRIVATE UNICODE _UNICODE)
+target_link_options(ctrlbreak PRIVATE /ENTRY:wmainCRTStartup)
+set_target_properties(ctrlbreak PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/reference")
+
+# SDK seek table 越界讀取的重現程式（0.1.1 第 7 項）：直接呼叫 SDK，只在 ASan 建置中執行
+add_executable(sdk_seek_repro tools/sdk_seek_repro.cpp)
+target_link_libraries(sdk_seek_repro PRIVATE MAC::MACLib)
+target_compile_options(sdk_seek_repro PRIVATE /W3 /utf-8)
+target_link_options(sdk_seek_repro PRIVATE /ENTRY:wmainCRTStartup)
+set_target_properties(sdk_seek_repro PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/reference")
+
+# GUI 的資料處理（標籤編輯、背景工作對象、封面預覽上限）；不需要 Slint，只建置 CLI 時也可執行
+add_executable(gui_logic_tests gui_logic_tests.cpp
+    "${PROJECT_SOURCE_DIR}/ape-gui/src/tag_edit.cpp"
+    "${PROJECT_SOURCE_DIR}/ape-gui/src/cover_image.cpp")
+target_link_libraries(gui_logic_tests PRIVATE APEStudio::core ole32 windowscodecs psapi)
+target_compile_definitions(gui_logic_tests PRIVATE UNICODE _UNICODE)
+target_compile_options(gui_logic_tests PRIVATE /W4 /permissive- /utf-8)
+target_link_options(gui_logic_tests PRIVATE /ENTRY:wmainCRTStartup)
+set_target_properties(gui_logic_tests PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/reference")
+
 add_executable(core_tests core_tests.cpp)
 target_link_libraries(core_tests PRIVATE APEStudio::core)
 target_compile_options(core_tests PRIVATE /W4 /permissive- /utf-8)
@@ -43,6 +70,15 @@ if(APE_STUDIO_BUILD_GUI)
                 -WorkDir "${CMAKE_BINARY_DIR}/test-work")
     set_tests_properties(gui PROPERTIES TIMEOUT 900 RUN_SERIAL TRUE)
 endif()
+
+# 0.1.1 安全修正的回歸測試：來源保護、CLI 取消、APL 與 seek table 惡意檔、標籤寫入限制、GUI 資料處理
+add_test(NAME security
+    COMMAND "${APE_STUDIO_PWSH}" -NoProfile -ExecutionPolicy Bypass
+            -File "${CMAKE_CURRENT_SOURCE_DIR}/security-tests.ps1"
+            -BinDir "${APE_STUDIO_BIN_DIR}"
+            -RefDir "${CMAKE_BINARY_DIR}/reference"
+            -WorkDir "${CMAKE_BINARY_DIR}/test-work")
+set_tests_properties(security PROPERTIES TIMEOUT 600)
 
 # 翻譯表完整性：GUI 與 CLI 用到的每個原文都有繁中與日文翻譯
 add_test(NAME translations

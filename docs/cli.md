@@ -19,7 +19,7 @@ ape-studio-cli <子命令> [選項] <輸入...>
 
 `tag` 子命令見下方「標籤」一節。
 
-`decode`、`verify`、`info` 也可以直接指定 `.apl`（Monkey's Audio Image Link）檔，處理其連結的區段；資料夾掃描只收 `.ape`。`.apl` 檔交給 SDK 前會先做安全檢查：`Image File=` 超過 259 位元組、組合後路徑超過 259 個字元，或 `Image File=` 為 UNC／裝置路徑（`\\server\…`、`//server/…`、`\\?\…`）時回報 `invalid_apl`。只有 `Image File=` 的值有 UNC 限制，直接指定的輸入檔路徑可以是 UNC。
+`decode`、`verify`、`info` 也可以直接指定 `.apl`（Monkey's Audio Image Link）檔，處理其連結的區段；資料夾掃描只收 `.ape`。`.apl` 檔交給 SDK 前會先做安全檢查：`Image File=` 超過 259 位元組、組合後路徑超過 259 個字元、不是有效的 UTF-8（或含 BMP 以外的字元），或為 UNC／裝置路徑（`\\server\…`、`//server/…`、`\\?\…`、`\??\…`）時回報 `invalid_apl`。檢查範圍與 SDK 一致：凡是 SDK 會當成 APL 的檔名（例如檔名就是 `.apl`），以及前 4096 位元組含連結檔頭的檔案都會檢查，路徑以 SDK 的解碼結果判斷。只有 `Image File=` 的值有 UNC 限制，直接指定的輸入檔路徑可以是 UNC。APL 只能讀取，不能寫入標籤（`apl_read_only`）。
 
 ## 格式實測範圍
 
@@ -61,7 +61,7 @@ ape-studio-cli <子命令> [選項] <輸入...>
 
 平行工作數 × 每個工作的執行緒數不會超過邏輯處理器數；超過時自動減少平行工作數（至少 1 個）。
 
-輸出檔一律先寫入同一資料夾的暫存檔（`.<檔名>.apestudio-<程序>-<序號>.tmp`），完成後才改名為正式檔名；失敗或取消時刪除暫存檔。輸出檔與輸入檔是同一個檔案時一律拒絕，即使指定了 `overwrite`。
+輸出檔一律先寫入同一資料夾的暫存檔（`.<檔名>.apestudio-<程序>-<序號>.tmp`），完成後才改名為正式檔名；失敗或取消時刪除暫存檔。輸出檔與輸入檔是同一個檔案時一律拒絕（`output_same_as_input`），即使指定了 `overwrite`。批次開始前會先收集所有來源檔的實際身分（磁碟區序號與檔案索引），輸出指到同一批次的**任何一個**來源檔時也一律拒絕（`output_is_source`）；硬連結、8.3 短檔名、大小寫不同、junction／符號連結、`\\?\` 字首等別名都視為同一個檔案。APL 連結的映像檔也算來源。
 
 ## 標籤（tag）
 
@@ -98,6 +98,8 @@ ape-studio-cli tag <動作> [選項] <APE 或 APL 檔...>
 - 封面依檔案內容判斷格式，只接受 JPEG、PNG、GIF、BMP、WebP，上限 64 MB。欄位內容為「副檔名 + NUL + 圖片資料」。
 - CUE 自動判斷編碼：有 UTF-8 BOM 或內容是有效 UTF-8 時為 UTF-8；有 UTF-16 BOM 時依 BOM；否則使用系統 ANSI 字碼頁。實際使用的編碼會顯示在輸出中（JSON 的 `cue_encoding`）。
 - 標籤直接寫入原檔，音訊資料不變。寫入前會檢查唯讀屬性（`file_read_only`）與檔案是否被其他程式開啟（`file_in_use`）。
+- 只有 3.98 以後的 APE 檔可以寫入標籤：APL 依規格只能讀取（`apl_read_only`）；3.98 以前的 APE 沒有描述區塊，無法確認音訊資料的結尾位置，交給 SDK 寫入可能截到音訊，因此一律拒絕（`tag_legacy_format`）。兩者都可以 `show` 與匯出。
+- `export-cover`、`export-cue` 的輸出不得指到來源的 APE／APL（含別名），否則回報 `output_is_source`。
 - **預設移除 ID3v1**：原檔有 ID3v1 時，其欄位會併入 APEv2，ID3v1 本身被移除，輸出會明確提示（JSON 的 `id3v1_removed` 為 `true`）。加 `--keep-id3v1` 則原樣保留在檔尾。
 - 標籤結構損毀時，`show` 回報 `corrupt`；`set` 拒絕寫入（`corrupt_tag`），可先用 `clear` 清除。標籤宣告的大小超出檔案或與音訊資料重疊時，所有寫入、decode、convert 都拒絕處理（`tag_overlaps_audio`），verify 判定為損毀。**標籤損毀時拒絕處理，救援模式列入後續版本。** 原因與 SDK 問題見 [`sdk-issues.md`](sdk-issues.md)。
 - `convert` 會原樣保留 APE 標籤與 ID3v1；`decode` 不把 APE 標籤寫入輸出檔；`encode` 的標籤見下一節。
@@ -150,7 +152,7 @@ ape-studio-cli tag show "01.ape" --json
 
 ## 取消
 
-按 Ctrl+C（或 Ctrl+Break、關閉主控台視窗）時，進行中的工作會在 SDK 下一次檢查取消旗標時停止，刪除暫存檔，尚未開始的項目標記為已取消，結束代碼為 130。
+按 Ctrl+C（或 Ctrl+Break、關閉主控台視窗）時，進行中的工作會在 SDK 下一次檢查取消旗標時停止，刪除暫存檔，尚未開始的項目標記為已取消，結束代碼為 130。`tag` 批次在處理每個檔案前檢查取消：已完成的檔案保留結果，之後的檔案不再修改（狀態 `cancelled`）。
 
 ## JSON 輸出
 
@@ -161,7 +163,7 @@ ape-studio-cli tag show "01.ape" --json
 ```json
 {
   "tool": "ape-studio-cli",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "sdk_version": "13.50",
   "command": "encode",
   "jobs": 4,
@@ -258,6 +260,10 @@ ape-studio-cli tag show "01.ape" --json
 | `field_not_found` | 9014 | 找不到欄位（匯出時） |
 | `cue_decode` | 9015 | 無法以指定編碼讀取 CUE 檔 |
 | `tag_write` | 9016 | 寫入標籤失敗 |
+| `output_is_source` | 9017 | 輸出路徑指到同一批次的某個來源檔（含別名），未覆寫 |
+| `apl_read_only` | 9018 | APL 連結檔只能讀取，無法寫入標籤 |
+| `tag_legacy_format` | 9019 | 3.98 以前的 APE 無法確認音訊結尾，不寫入標籤 |
+| `invalid_seek_table` | 9020 | seek table 項目數少於音框數（檔案損毀；verify 判定為 invalid） |
 | `file_in_use` | 1015 | 檔案被其他程式開啟 |
 
 完整清單見 `ape-core/src/core.cpp` 的 `kErrors`。

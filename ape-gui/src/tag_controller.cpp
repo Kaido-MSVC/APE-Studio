@@ -29,31 +29,6 @@ std::string lower(std::string text)
     return text;
 }
 
-// 封面與 Cuesheet 由專屬區塊處理，不列在欄位清單
-bool is_special(std::string_view name)
-{
-    return iequals(name, ape::kCoverFront) || iequals(name, ape::kCoverBack) || iequals(name, ape::kCuesheetField);
-}
-
-std::vector<std::string> split_values(std::string_view text)
-{
-    std::vector<std::string> values;
-    while (true) {
-        const auto pos = text.find(';');
-        std::string_view part = text.substr(0, pos);
-        while (!part.empty() && part.front() == ' ')
-            part.remove_prefix(1);
-        while (!part.empty() && part.back() == ' ')
-            part.remove_suffix(1);
-        if (!part.empty())
-            values.emplace_back(part);
-        if (pos == std::string_view::npos)
-            break;
-        text.remove_prefix(pos + 1);
-    }
-    return values;
-}
-
 const ape::TagField* find_field(const ape::TagInfo& info, std::string_view name)
 {
     const auto it = std::ranges::find_if(info.fields, [&](const ape::TagField& f) { return iequals(f.name, name); });
@@ -108,22 +83,28 @@ void TagController::wire()
         }
     });
     t.on_add_row([this] {
-        rows_.push_back(Row{});
+        rows_.push_back(TagRowState{});
         push_rows();
         set_dirty(true);
     });
     t.on_cover_slot_changed([this] { update_cover(); });
     t.on_set_cover([this] {
+        if (file_.empty() || ctx_.ui->global<Tags>().get_busy())
+            return;
+        const std::string field = cover_field();
+        // 發起時就記下目前的文件：選檔或讀檔期間改開其他檔案時，結果直接丟棄
+        auto ticket = session_.begin("cover:" + lower(field));
         const std::vector<FileFilter> filters{
             {ape::from_utf8(tr("Images")), L"*.jpg;*.jpeg;*.png;*.gif;*.bmp;*.webp"},
             {ape::from_utf8(tr("All files")), L"*.*"}};
         const auto image = pick_file(ctx_.hwnd(), ctx_.settings.last_export_folder, filters);
         if (!image)
             return;
-        const std::string field = cover_field();
-        ctx_.background.run([this, image = *image, field] {
+        ctx_.background.run([this, image = *image, field, ticket = std::move(ticket)] {
             auto value = ape::make_cover_value(image);
-            post_to_ui([this, value = std::move(value), field]() mutable {
+            post_to_ui([this, value = std::move(value), field, ticket]() mutable {
+                if (!session_.accepts(ticket))
+                    return;
                 if (!value) {
                     set_message(value.error().message, true);
                     return;
@@ -161,8 +142,10 @@ void TagController::wire()
             return;
         ctx_.settings.last_export_folder = target->parent_path();
         ctx_.save();
-        ctx_.background.run([this, target = *target, bytes = cover->data] {
-            auto result = ape::write_file(target, bytes, ape::OverwritePolicy::overwrite);
+        ctx_.background.run([this, target = *target, bytes = cover->data, source = file_] {
+            ape::SourceSet sources;  // 匯出的目的地不得是正在編輯的 APE／APL
+            sources.add(source);
+            auto result = ape::write_file(target, bytes, ape::OverwritePolicy::overwrite, &sources);
             post_to_ui([this, result = std::move(result), target] {
                 if (result.status == ape::Status::ok)
                     set_message(trf("Exported to {}", ape::path_to_utf8(target)), false);
@@ -172,6 +155,9 @@ void TagController::wire()
         });
     });
     t.on_import_cue([this] {
+        if (file_.empty() || ctx_.ui->global<Tags>().get_busy())
+            return;
+        auto ticket = session_.begin("cuesheet");
         const auto cue = pick_file(ctx_.hwnd(), file_.parent_path(),
                                    {{ape::from_utf8(tr("Cue sheets")), L"*.cue"}, {ape::from_utf8(tr("All files")), L"*.*"}});
         if (!cue)
@@ -180,9 +166,11 @@ void TagController::wire()
         ctx_.settings.cue_encoding = choice;
         ctx_.save();
         const auto encoding = ape::parse_cue_encoding(kCueEncodings[choice]).value_or(ape::CueEncoding{});
-        ctx_.background.run([this, cue = *cue, encoding] {
+        ctx_.background.run([this, cue = *cue, encoding, ticket = std::move(ticket)] {
             auto text = ape::read_cue_file(cue, encoding);
-            post_to_ui([this, text = std::move(text), cue]() mutable {
+            post_to_ui([this, text = std::move(text), cue, ticket]() mutable {
+                if (!session_.accepts(ticket))
+                    return;
                 if (!text) {
                     set_message(text.error().message, true);
                     return;
@@ -212,8 +200,10 @@ void TagController::wire()
             return;
         std::vector<unsigned char> bytes{0xEF, 0xBB, 0xBF};  // 一律 UTF-8 含 BOM（規格 5.5.4）
         bytes.insert(bytes.end(), text.begin(), text.end());
-        ctx_.background.run([this, target = *target, bytes = std::move(bytes)] {
-            auto result = ape::write_file(target, bytes, ape::OverwritePolicy::overwrite);
+        ctx_.background.run([this, target = *target, bytes = std::move(bytes), source = file_] {
+            ape::SourceSet sources;
+            sources.add(source);
+            auto result = ape::write_file(target, bytes, ape::OverwritePolicy::overwrite, &sources);
             post_to_ui([this, result = std::move(result), target] {
                 if (result.status == ape::Status::ok)
                     set_message(trf("Exported to {}", ape::path_to_utf8(target)), false);
@@ -241,7 +231,7 @@ void TagController::wire()
                 set_message(error->message, true);
                 return;
             }
-            if (is_special(row.name)) {
+            if (is_special_field(row.name)) {
                 set_message(trf("\"{}\" is managed in the cover art or cue sheet section.", row.name), true);
                 return;
             }
@@ -254,9 +244,14 @@ void TagController::wire()
         ctx_.save();
         const ape::TagEdit edit = build_edit();
         ctx_.ui->global<Tags>().set_busy(true);
-        ctx_.background.run([this, file = file_, edit] {
+        saving_ = true;
+        auto ticket = session_.begin("save");
+        ctx_.background.run([this, file = file_, edit, ticket = std::move(ticket)] {
             auto result = ape::write_tags(file, edit);
-            post_to_ui([this, result = std::move(result), file] {
+            post_to_ui([this, result = std::move(result), file, ticket] {
+                saving_ = false;
+                if (!session_.accepts(ticket))
+                    return;  // 儲存期間文件已改變（儲存中不允許換檔，正常不會發生）
                 ctx_.ui->global<Tags>().set_busy(false);
                 if (!result) {
                     set_message(result.error().message, true);
@@ -277,7 +272,12 @@ void TagController::wire()
 
 void TagController::load(const fs::path& file)
 {
-    const int generation = ++load_generation_;
+    // 儲存中不換檔（拖放與按鈕共用同一個條件），避免讀到寫到一半的檔案或把結果套到另一個檔案
+    if (saving_) {
+        set_message(std::string(tr("Wait until the tags have been saved.")), true);
+        return;
+    }
+    const std::uint64_t generation = session_.open();
     const auto& t = ctx_.ui->global<Tags>();
     t.set_busy(true);
     t.set_file(to_ss(ape::path_to_utf8(file)));
@@ -286,8 +286,10 @@ void TagController::load(const fs::path& file)
     ctx_.background.run([this, file, generation] {
         auto info = ape::read_tags(file);
         const bool blocked = info && ape::check_tag_region(file).has_value();
-        post_to_ui([this, file, generation, info = std::move(info), blocked]() mutable {
-            if (generation != load_generation_)
+        // APL 與 3.98 以前的 APE 只能讀取（規格 5.5.1）
+        const bool read_only_format = info && ape::check_tag_write_supported(file).has_value();
+        post_to_ui([this, file, generation, info = std::move(info), blocked, read_only_format]() mutable {
+            if (generation != session_.document())
                 return;  // 已改開其他檔案
             ctx_.ui->global<Tags>().set_busy(false);
             if (!info) {
@@ -299,37 +301,23 @@ void TagController::load(const fs::path& file)
                 set_message(info.error().message, true);
                 return;
             }
-            apply_loaded(file, std::move(*info), blocked);
+            apply_loaded(file, std::move(*info), blocked, read_only_format);
         });
     });
 }
 
-void TagController::apply_loaded(fs::path file, ape::TagInfo info, bool blocked)
+void TagController::apply_loaded(fs::path file, ape::TagInfo info, bool blocked, bool read_only_format)
 {
     file_ = std::move(file);
     original_ = std::move(info);
     pending_covers_.clear();
     pending_cuesheet_.reset();
-    rows_.clear();
-    for (const auto& field : original_.fields) {
-        if (is_special(field.name))
-            continue;
-        Row row;
-        row.name = row.original_name = field.name;
-        row.read_only = field.read_only;
-        if (field.type == ape::FieldType::text) {
-            for (std::size_t i = 0; i < field.values.size(); ++i)
-                row.value += (i ? "; " : "") + field.values[i];
-        } else {
-            row.binary = true;
-            row.data_size = field.type == ape::FieldType::external ? field.values.size() : field.data.size();
-        }
-        rows_.push_back(std::move(row));
-    }
+    rows_ = rows_from_tags(original_);
 
     const auto& t = ctx_.ui->global<Tags>();
     t.set_loaded(true);
-    t.set_blocked(blocked);
+    t.set_read_only_format(read_only_format && !blocked);
+    t.set_blocked(blocked || read_only_format);
     t.set_corrupt(original_.corrupt);
     t.set_has_id3v1(original_.has_id3v1);
     push_rows();
@@ -373,6 +361,7 @@ void TagController::update_cover()
 
     if (!data) {
         t.set_has_cover(false);
+        t.set_cover_preview(false);
         t.set_cover(slint::Image());
         t.set_cover_info(to_ss(pending ? tr("The cover will be removed when you save.")
                                        : file_.empty() ? tr("No file is open.") : tr("No cover art in this slot.")));
@@ -381,30 +370,32 @@ void TagController::update_cover()
     const auto cover = ape::parse_cover_value(*data);
     if (!cover) {
         t.set_has_cover(false);
+        t.set_cover_preview(false);
         t.set_cover_info(to_ss(cover.error().message));
         return;
     }
+    // 資料存在就可匯出；預覽在背景解碼完成前（或失敗時）顯示預設圖
+    t.set_has_cover(true);
+    t.set_cover_preview(false);
     std::string ext = cover->extension.substr(1);
     std::ranges::transform(ext, ext.begin(), [](char c) { return static_cast<char>(std::toupper(static_cast<unsigned char>(c))); });
     const auto kb = (cover->data.size() + 1023) / 1024;
     t.set_cover_info(to_ss(pending ? trf("{0} image, {1} KB, not saved yet", ext, kb) : trf("{0} image, {1} KB", ext, kb)));
 
     // 解碼在背景執行緒；完成時若仍是同一個欄位才顯示
-    const int generation = load_generation_;
+    const std::uint64_t generation = session_.document();
     ctx_.background.run([this, bytes = cover->data, field, generation] {
         auto image = decode_image(bytes);
         post_to_ui([this, image = std::move(image), field, generation] {
-            if (generation != load_generation_ || field != cover_field())
+            if (generation != session_.document() || field != cover_field())
                 return;
             const auto& tags = ctx_.ui->global<Tags>();
-            if (!image) {
-                tags.set_has_cover(false);
-                return;
-            }
+            if (!image)
+                return;  // 縮圖失敗或尺寸超過上限：維持預設圖，不配置原始尺寸的緩衝區
             slint::SharedPixelBuffer<slint::Rgba8Pixel> buffer(
                 image->width, image->height, reinterpret_cast<const slint::Rgba8Pixel*>(image->pixels.data()));
             tags.set_cover(slint::Image(buffer));
-            tags.set_has_cover(true);
+            tags.set_cover_preview(true);
         });
     });
 }
@@ -437,53 +428,7 @@ void TagController::update_cuesheet_text()
 
 ape::TagEdit TagController::build_edit() const
 {
-    ape::TagEdit edit;
-    edit.keep_id3v1 = ctx_.settings.keep_id3v1;
-
-    // 標籤損毀（但範圍正常）時 ape-core 只允許 clear：整個重寫成畫面上的內容
-    edit.clear = original_.corrupt;
-    std::set<std::string> kept;
-    for (const auto& row : rows_) {
-        if (!row.original_name.empty() && iequals(row.original_name, row.name))
-            kept.insert(lower(row.original_name));
-    }
-    for (const auto& field : original_.fields) {
-        if (is_special(field.name) || field.read_only)
-            continue;
-        const bool still_here = kept.contains(lower(field.name));
-        if (!still_here && !edit.clear)
-            edit.remove.push_back(field.name);
-        if (still_here && edit.clear && field.type != ape::FieldType::text)
-            edit.set_binary.push_back({field.name, field.data});
-    }
-    for (const auto& row : rows_) {
-        if (row.binary || row.read_only || row.name.empty())
-            continue;
-        edit.set_text.push_back({row.name, split_values(row.value)});
-    }
-
-    for (const auto slot : {ape::kCoverFront, ape::kCoverBack}) {
-        const std::string name(slot);
-        if (const auto it = pending_covers_.find(name); it != pending_covers_.end()) {
-            if (it->second)
-                edit.set_binary.push_back({name, *it->second});
-            else if (!edit.clear)
-                edit.remove.push_back(name);
-        } else if (edit.clear) {
-            if (const auto* f = find_field(original_, name))
-                edit.set_binary.push_back({name, f->data});
-        }
-    }
-    if (pending_cuesheet_) {
-        if (pending_cuesheet_->has_value())
-            edit.set_text.push_back({std::string(ape::kCuesheetField), {**pending_cuesheet_}});
-        else if (!edit.clear)
-            edit.remove.emplace_back(ape::kCuesheetField);
-    } else if (edit.clear) {
-        if (const auto* f = find_field(original_, ape::kCuesheetField))
-            edit.set_text.push_back({f->name, f->values});
-    }
-    return edit;
+    return build_tag_edit(original_, rows_, pending_covers_, pending_cuesheet_, ctx_.settings.keep_id3v1);
 }
 
 void TagController::set_dirty(bool dirty)

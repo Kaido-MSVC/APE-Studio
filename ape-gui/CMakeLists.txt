@@ -21,6 +21,7 @@ set(APE_GUI_SOURCES
     src/cover_image.cpp
     src/queue_controller.cpp
     src/tag_controller.cpp
+    src/tag_edit.cpp
     src/info_controller.cpp
     src/win32_dialogs.cpp
     src/win32_backdrop.cpp

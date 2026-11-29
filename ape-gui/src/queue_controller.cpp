@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <expected>
+#include <memory>
 #include <set>
 #include <span>
 
@@ -404,10 +405,16 @@ void QueueController::start()
 
     worker_ = std::jthread([this, run, inputs = std::move(inputs)] {
         const auto& o = run->options;
+        // 派工前（在背景執行緒）收集整批來源檔的實際身分：輸出指到任何一個來源時一律拒絕
+        auto sources = std::make_shared<ape::SourceSet>();
+        if (o.mode != 3) {
+            for (const auto& [input, root] : inputs)
+                sources->add(input);
+        }
         ape::run_batch(inputs.size(), o.jobs, run->stop.get_token(), [&](std::size_t j) {
             run->state[j].store(1);
             ape::RunOptions options{o.threads, run->stop.get_token(),
-                                    [&run, j](double f) { run->progress[j].store(static_cast<float>(f)); }};
+                                    [&run, j](double f) { run->progress[j].store(static_cast<float>(f)); }, sources};
             const auto& [input, root] = inputs[j];
             ape::OpResult result;
             if (o.mode == 3) {

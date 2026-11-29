@@ -67,9 +67,12 @@ export component TagsPage inherits VerticalLayout {
         }
     }
 
-    if Tags.blocked: Notice {
+    if Tags.blocked && !Tags.read-only-format: Notice {
         error: true;
         text: @tr("The tag size in this file is invalid. Writing is disabled so the audio data is not damaged.");
+    }
+    if Tags.read-only-format: Notice {
+        text: @tr("Tags in this file can only be viewed: APL link files are read-only, and APE files older than 3.98 do not record where the audio data ends.");
     }
     if Tags.corrupt && !Tags.blocked: Notice {
         text: @tr("The tag is damaged; only some fields could be read. Saving replaces the tag with the fields shown here.");
@@ -141,7 +144,7 @@ export component TagsPage inherits VerticalLayout {
                         border-radius: Theme.radius-small;
                         background: Theme.hover;
                         clip: true;
-                        if Tags.has-cover: Image {
+                        if Tags.has-cover && Tags.cover-preview: Image {
                             width: parent.width;
                             height: parent.height;
                             source: Tags.cover;
@@ -149,7 +152,7 @@ export component TagsPage inherits VerticalLayout {
                             accessible-role: image;
                             accessible-label: @tr("Cover art preview");
                         }
-                        if !Tags.has-cover: Image {
+                        if !Tags.has-cover || !Tags.cover-preview: Image {
                             source: @image-url("icons/image.svg");
                             width: 40px;
                             height: 40px;

@@ -2,7 +2,7 @@
 
 適用版本：Monkey's Audio SDK 13.50（`third_party/MAC_SDK`，與官方安裝檔內附的 `MAC_1350_SDK` 逐檔相同）。
 
-以下問題於 2026-11-29 實作階段 B 時，依 SDK 原始碼發現並以測試檔重現。SDK 檔案保持官方原樣不修改，對策全部在 ape-core 實作。整合測試 `tests/run-tests.ps1` 的「安全測試」一節涵蓋全部三項。
+第 1～3 項於 2026-11-29 實作階段 B 時，依 SDK 原始碼發現並以測試檔重現；第 4、5 項於 2026-11-30 查證外部安全審查報告（0.1.1）時確認。SDK 檔案保持官方原樣不修改，對策全部在 ape-core 實作。整合測試 `tests/run-tests.ps1` 的「安全測試」一節涵蓋第 1～3 項；`tests/security-tests.ps1` 涵蓋第 4、5 項與第 1、2 項在 0.1.1 補強的部分，並可在 AddressSanitizer 建置（`asan` preset）下執行。
 
 SDK 更新時，依各項「確認是否修好」的步驟檢查；確認修好後，ape-core 的對策仍可保留（成本低，且可防範舊版行為），但須更新本文件的狀態。
 
@@ -31,9 +31,10 @@ while ((*pImageCharacter != 0) && (*pImageCharacter != '\r') && (*pImageCharacte
 
 - 任何 `.apl` 檔在 info、verify、decode、convert 交給 SDK 前，依 SDK 相同的規則（前 4096 位元組、第一個 NUL 為結尾、`strstr` 尋找 `Image File=`、行尾為 CR／LF）自行解析。
 - `Image File=` 一行超過 259 位元組、`.apl` 檔路徑超過 259 個字元、組合後的映像檔路徑超過 259 個字元時，回報 `invalid_apl`，不呼叫 SDK。
-- `Image File=` 的值以 `\\` 或 `//`（含混用斜線）開頭時拒絕，涵蓋 UNC、`\\?\`、`\\.\` 裝置路徑。限制只針對 APL 內的這個值，一般輸入路徑仍支援 UNC。
+- `Image File=` 的值以 `\\` 或 `//`（含混用斜線）開頭時拒絕，涵蓋 UNC、`\\?\`、`\\.\` 裝置路徑；0.1.1 起也拒絕 `\??\` NT 物件路徑。限制只針對 APL 內的這個值，一般輸入路徑仍支援 UNC。
+- 0.1.1 起，「哪些檔案要檢查」與「檢查哪個路徑」都改為與 SDK 完全一致，見第 4 項。
 
-**測試**：`超長.apl`（info、verify、decode）、`UNC.apl`、`UNC2.apl`。
+**測試**：`超長.apl`（info、verify、decode）、`UNC.apl`、`UNC2.apl`；0.1.1 另見第 4 項。
 
 **SDK 更新時如何確認是否修好**：
 
@@ -71,7 +72,7 @@ if (APETagFooter.GetIsValid(true))
 - 寫入標籤前，依 `Remove` 的迴圈規則（先 ID3v1、再 APE footer，允許標頭旗標，重複直到沒有標籤）自行模擬截斷位置。
 - 對 3.98 以上的 APE 檔，以 APE 描述區塊計算音訊資料結尾（junk header + descriptor + header + seek table + header data + frame data + terminating data），截斷位置早於音訊結尾時回報 `tag_overlaps_audio`，不呼叫 SDK。
 - 同一檢查套用到 decode、convert（拒絕處理）與 verify（判定為損毀，結束代碼 3）。
-- 3.98 以前沒有描述區塊的舊檔，改以欄位結構是否能完整解析作為判斷依據（結構損毀時 `tag set` 拒絕寫入）。
+- ~~3.98 以前沒有描述區塊的舊檔，改以欄位結構是否能完整解析作為判斷依據~~（0.1.0）。**0.1.1 起**：3.98 以前的舊檔無法可靠取得音訊結尾，欄位結構完整也不能證明截斷位置在音訊之後（實測：3.97 格式檔尾放一個宣告 1532 位元組、內容合法的空標籤，0.1.0 的 `tag set` 照樣截掉 1532 位元組的音框資料），因此標籤寫入一律拒絕（`tag_legacy_format`），不交給 SDK。APL 依規格只能讀取（`apl_read_only`）。音訊結尾改由 ape-core 自行解析描述區塊計算（與 SDK `APE_INFO_FILE_INFO` 相同的公式），不再開啟 SDK 解碼器。
 - 寫入前把原標籤區保留在記憶體，`Save` 失敗時寫回。
 
 **測試**：`標籤蓋到音訊.ape`（tag set、decode、verify，確認檔案雜湊未改變）。
@@ -105,6 +106,86 @@ if (APETagFooter.GetIsValid(true))
 2. 以官方新版 `MAC.exe` 對測試檔 `標籤超出檔案.ape` 執行 `-t "Title=x"`，並設逾時（例如 PowerShell `Start-Process -PassThru` 後 `WaitForExit(10000)`）：
    - 未修好：逾時仍未結束。
    - 已修好：數秒內結束並回報錯誤。
+
+---
+
+## 4. APL 的判定規則與路徑解碼和一般慣例不同（使預檢與 SDK 行為不一致）
+
+這一項本身不是 SDK 的記憶體錯誤，而是 SDK 的兩個規則與 `std::filesystem`／Windows API 不同，使 0.1.0 的預檢（第 1 項的對策）可以被略過或檢查到錯誤的路徑。2026-11-30 依外部審查報告查證，兩者都以 0.1.0 的 CLI 實際重現。
+
+**位置**：`Source/MACLib/MACLib.cpp`，`CreateIAPEDecompress`；`Source/Shared/CharacterHelper.cpp`，`CAPECharacterHelper::GetUTFNFromUTF8`
+
+**原因**：
+
+1. **副檔名**：SDK 從整個路徑字串的結尾往前找第一個 `.`，再以 `towlower` 逐字與 `.apl`、`.mac`、`.ape` 比對到字串結尾。`std::filesystem::path::extension()` 對檔名 `.apl`（點開頭）回傳空字串，SDK 卻把它當成 APL。
+2. **UTF-8 解碼**：SDK 只看前導位元組決定長度，不檢查延續位元組、不拒絕過長編碼，無法以 16 位元表示的字碼改成 `?`。例如過長編碼 `C1 9C` 會被解成 `\`；`MultiByteToWideChar` 則把它換成 U+FFFD。
+
+**重現條件與影響**（0.1.0 實測）：
+
+- 檔名為 `.apl`、`Image File=` 為 3000 個字元：0.1.0 認為不是 APL 而略過檢查，SDK 照樣解析 → 第 1 項的堆疊緩衝區溢位，程式以 `0xC0000409`（STATUS_STACK_BUFFER_OVERRUN）結束。
+- `Image File=` 以 `C1 9C C1 9C ? \ C:\…\image.ape` 寫成過長編碼的 `\\?\` 裝置路徑：0.1.0 以原始位元組檢查開頭兩個斜線，沒有攔下；SDK 解碼成 `\\?\C:\…\image.ape` 並開啟成功（`info` 結束代碼 0）。同樣手法可寫出 UNC 路徑，繞過「APL 不得連到網路位置」的限制。
+
+**ape-core 對策**（`ape::sdk_file_kind`、`ape::sdk_utf8_to_wide`、`inspect_apl`，`ape-core/src/core.cpp`）：
+
+- `sdk_file_kind` 逐字移植 SDK 的副檔名規則；`is_apl_path` 與標籤功能判斷 APE 檔都改用它。
+- 檔名規則為 APL，**或**前 4096 位元組含 `[Monkey's Audio Image Link File]` 的檔案都做 APL 檢查（涵蓋依內容判斷的情況）。
+- `Image File=` 先以嚴格規則檢查：必須是有效 UTF-8（拒絕過長編碼、代理字元），且只含 BMP 字元（SDK 會把其他字元改成 `?`）。通過檢查的字串，SDK 的解碼結果與標準解碼相同。
+- 之後一律以 `sdk_utf8_to_wide`（逐位元移植 SDK 的解碼）的結果做 UNC／裝置路徑、長度、是否接上 APL 資料夾等判斷，組合出的路徑就是 SDK 實際開啟的映像檔（`apl_image_path`）；該路徑也加入批次的來源檔集合，並做第 5 項的 seek table 檢查。
+
+**測試**：`tests/security-tests.ps1` 第 5 項（檔名 `.apl`、過長編碼的裝置路徑與 UNC、`\??\`、無效 UTF-8、BMP 以外的字元、副檔名 `.ape` 但內容是 APL；合法的中文的檔名與以 `\\?\` 指定 APL 本身照常可用）；`core_tests` 的 `test_sdk_rules`。
+
+**SDK 更新時如何確認是否修好**：比對新版 `CreateIAPEDecompress` 的副檔名判斷與 `GetUTFNFromUTF8`；只要兩者仍與 Windows 慣例不同，就保留 ape-core 的移植版本，並讓 `sdk_file_kind`／`sdk_utf8_to_wide` 跟著新版同步。
+
+---
+
+## 5. seek table 的配置長度與索引上限不一致（堆積越界讀取）
+
+**位置**：`Source/MACLib/APEHeader.cpp`，`CAPEHeader::AnalyzeCurrent`／`AnalyzeOld`／`Convert32BitSeekTable`；`Source/MACLib/APEInfo.cpp`，`CAPEInfo::GetInfo` 的 `APE_INFO_SEEK_BYTE`（以及 Old 解碼器的 `APE_INFO_SEEK_BIT`）
+
+**原因**：
+
+```cpp
+// APEHeader.cpp：配置的項目數來自 seek table 的位元組數（3.98 以後）或檔頭欄位（舊版）
+pInfo->nSeekTableElements = static_cast<int>(pInfo->spAPEDescriptor->nSeekTableBytes / 4);
+pInfo->spSeekByteTable64.AllocateArray(nSeekTableElements);
+
+// APEInfo.cpp：索引上限卻是音框數
+if ((nFrame < 0) || (static_cast<uint32>(nFrame) >= m_APEFileInfo.nTotalFrames))
+    nResult = 0;
+else if (m_APEFileInfo.spSeekByteTable64 != APE_NULL)
+    nResult = m_APEFileInfo.spSeekByteTable64[nFrame] + m_APEFileInfo.nJunkHeaderBytes;
+```
+
+SDK 只檢查 `nSeekTableElements` 不超過檔案大小的四分之一，沒有檢查它不少於 `nTotalFrames`。舊版格式的 `nSeekTableElements` 由檔案的 32 位元欄位讀入 `int`，負值也不會被擋下。
+
+**重現條件**：把 3.98 以後 APE 檔描述區塊的 `nSeekTableBytes`（第 16 位元組）改小（測試把 18 項改成 2 項），或把檔頭的 `nTotalFrames` 改大（測試改成 2000）。之後解碼、驗證或轉檔：`CAPEDecompress::ScheduleFrameDecode` 對每個音框呼叫 `GetInfo(APE_INFO_SEEK_BYTE, nFrameIndex)`。
+
+**影響**：讀取 seek table 陣列之後的堆積記憶體，以讀到的值作為檔案位移。Release 建置通常不會當掉（實測 0.1.0 回報 `input_file_too_small`），但屬於記憶體安全錯誤。以 ASan 建置直接呼叫 SDK（`tests/tools/sdk_seek_repro.cpp`）的實測結果：
+
+```
+ERROR: AddressSanitizer: heap-buffer-overflow ... READ of size 8
+  #0 APE::CAPEInfo::GetInfo ... MACLib\APEInfo.cpp:327
+  #1 APE::CAPEDecompress::GetInfo ... MACLib\APEDecompress.cpp:493
+... is located 0 bytes after 16-byte region
+allocated by thread T0 here:
+  #1 APE::CSmartPtr<__int64>::AllocateArray ... Shared\SmartPtr.h:56
+  #2 APE::CAPEHeader::Convert32BitSeekTable ... MACLib\APEHeader.cpp:118
+```
+
+**ape-core 對策**（`ape::check_seek_table`、`detail::read_ape_header`，`ape-core/src/core.cpp`）：
+
+- 不經過 SDK，依 `FindDescriptor`（略過 ID3v2 與其後的 0 填充、往後掃描最多 1 MB 的 `MAC `／`MACF`）、`AnalyzeCurrent`、`AnalyzeOld`（含 `HAS_PEAK_LEVEL`、`HAS_SEEK_ELEMENTS` 旗標）讀出相同位置的 `nTotalFrames` 與 SDK 會配置的項目數。
+- 項目數為負或少於音框數時回報 `invalid_seek_table`，不呼叫 SDK。`info`、`decode`、`convert`、`tag` 回報失敗，`verify` 判定為損毀（結束代碼 3）。APL 檢查的是它連結的映像檔。
+- 所有開啟 SDK 解碼器的入口（`read_info`、decode／convert 前的檢查、`verify_file`）都先經過 `check_sdk_input`。
+
+**測試**：`tests/security-tests.ps1` 第 7 項（seek table 只有 2 項、音框數改為 2000、舊版宣告 -1 與 0 個項目、APL 連結到損毀的映像檔）；ASan 建置另以 `sdk_seek_repro` 確認未經 ape-core 時 SDK 確實越界（重現），正常檔案沒有錯誤。
+
+**SDK 更新時如何確認是否修好**：
+
+1. 檢查新版 `AnalyzeCurrent`／`AnalyzeOld` 是否要求 `nSeekTableElements >= nTotalFrames`，或 `APE_INFO_SEEK_BYTE` 是否改以 `nSeekTableElements` 為上限。
+2. 以 `asan` preset 建置，執行 `sdk_seek_repro "seek table 2 項.ape"`（由 `security-tests.ps1` 產生）：
+   - 未修好：ASan 回報 heap-buffer-overflow。
+   - 已修好：SDK 開檔失敗或正常結束，ASan 沒有報告。
 
 ---
 

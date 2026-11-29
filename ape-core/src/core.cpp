@@ -14,6 +14,9 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cstddef>
+#include <cstring>
+#include <cwctype>
 #include <format>
 #include <fstream>
 #include <memory>
@@ -75,6 +78,10 @@ constexpr std::array kErrors{
     ErrorEntry{errc::field_not_found, "field_not_found", N_("Field not found")},
     ErrorEntry{errc::cue_decode, "cue_decode", N_("Cannot read the CUE file with the specified encoding")},
     ErrorEntry{errc::tag_write, "tag_write", N_("Failed to write the tag")},
+    ErrorEntry{errc::output_is_source, "output_is_source", N_("The output path points to one of the source files; it was not overwritten")},
+    ErrorEntry{errc::apl_read_only, "apl_read_only", N_("APL link files are read-only; tags cannot be written")},
+    ErrorEntry{errc::tag_legacy_format, "tag_legacy_format", N_("Tags cannot be written to this APE file: it is older than 3.98 and the end of the audio data cannot be determined")},
+    ErrorEntry{errc::invalid_seek_table, "invalid_seek_table", N_("The seek table is shorter than the number of frames; the file is damaged")},
 };
 
 struct Level {
@@ -142,6 +149,19 @@ void remove_quietly(const fs::path& path)
     fs::remove(path, ignored);
 }
 
+// 輸出路徑已存在且是來源檔（同一個輸入，或同一批次的其他來源）時回傳錯誤
+std::optional<OpResult> check_not_source(const fs::path& input, const fs::path& output, const SourceSet* sources)
+{
+    const auto out_id = file_id(output);
+    if (!out_id)
+        return std::nullopt;
+    if (!input.empty() && file_id(input) == out_id)
+        return failure(errc::output_same_as_input, output);
+    if (sources && sources->contains(*out_id))
+        return failure(errc::output_is_source, output, path_to_utf8(output));
+    return std::nullopt;
+}
+
 // 開始處理前的檢查；回傳值有內容表示不需（或不能）處理
 std::optional<OpResult> precheck(const fs::path& input, const fs::path& output, OverwritePolicy policy,
                                  const RunOptions& options)
@@ -156,8 +176,9 @@ std::optional<OpResult> precheck(const fs::path& input, const fs::path& output, 
     if (fs::exists(output, ec)) {
         if (fs::is_directory(output, ec))
             return failure(errc::output_directory, output, path_to_utf8(output));
-        if (fs::equivalent(input, output, ec))
-            return failure(errc::output_same_as_input, output);
+        // 不論覆寫政策：輸出指到任何一個來源檔都拒絕（含硬連結、短檔名等別名）
+        if (auto source = check_not_source(input, output, options.sources.get()))
+            return source;
         if (policy == OverwritePolicy::fail)
             return failure(errc::output_exists, output, path_to_utf8(output));
         if (policy == OverwritePolicy::skip) {
@@ -186,12 +207,18 @@ fs::path numbered_name(const fs::path& path, int n)
 }
 
 // 把暫存檔改名為正式輸出檔
-OpResult commit(const fs::path& temp, const fs::path& final_path, OverwritePolicy policy)
+OpResult commit(const fs::path& temp, const fs::path& final_path, OverwritePolicy policy, const fs::path& input,
+                const SourceSet* sources)
 {
     OpResult result;
     result.output = final_path;
 
     if (policy == OverwritePolicy::overwrite) {
+        // 取代前再確認一次（處理期間目的地可能已變成指向來源的連結）
+        if (auto source = check_not_source(input, final_path, sources)) {
+            remove_quietly(temp);
+            return *std::move(source);
+        }
         if (MoveFileExW(temp.c_str(), final_path.c_str(), MOVEFILE_REPLACE_EXISTING))
             return result;
         remove_quietly(temp);
@@ -254,7 +281,7 @@ OpResult write_with_temp(const fs::path& input, const fs::path& output, Overwrit
         }
         return failure(code, output);
     }
-    return commit(temp, output, policy);
+    return commit(temp, output, policy, input, options.sources.get());
 }
 
 template <typename Fn>
@@ -343,8 +370,8 @@ std::expected<FileInfo, Error> read_info(const fs::path& ape_file)
     if (!fs::is_regular_file(ape_file, ec))
         return std::unexpected(make_error(errc::input_not_found, path_to_utf8(ape_file)));
 
-    if (auto apl_error = validate_apl(ape_file))
-        return std::unexpected(*std::move(apl_error));
+    if (auto input_error = check_sdk_input(ape_file))
+        return std::unexpected(*std::move(input_error));
 
     int error = APE_ERROR_SUCCESS;
     std::unique_ptr<APE::IAPEDecompress> decoder(
@@ -421,10 +448,10 @@ OpResult encode_file(const fs::path& input, const fs::path& output, CompressionL
     return result;
 }
 
-// 交給 SDK 解碼或轉檔前的檢查：APL 安全檢查（5.5.3）與標籤範圍（5.5.2）
+// 交給 SDK 解碼或轉檔前的檢查：APL 安全檢查（5.5.3）、seek table 與標籤範圍（5.5.2）
 std::optional<Error> check_input_safety(const fs::path& input)
 {
-    if (auto error = validate_apl(input))
+    if (auto error = check_sdk_input(input))
         return error;
     std::error_code ec;
     if (fs::is_regular_file(input, ec))
@@ -462,6 +489,14 @@ OpResult verify_file(const fs::path& input, VerifyMode mode, const RunOptions& o
     if (options.stop.stop_requested())
         return failure(APE_ERROR_USER_STOPPED_PROCESSING);
 
+    // seek table 不完整是檔案損毀，驗證結果為 invalid（不交給 SDK，避免越界讀取）
+    std::error_code ec;
+    if (fs::is_regular_file(input, ec) && !validate_apl(input)) {
+        const auto target = apl_image_path(input).value_or(input);
+        if (auto seek_error = check_seek_table(target))
+            return OpResult{Status::invalid, {}, *std::move(seek_error), mode};
+    }
+
     const auto info = read_info(input);
     if (!info)
         return OpResult{Status::failed, {}, info.error(), mode};
@@ -498,70 +533,414 @@ OpResult verify_file(const fs::path& input, VerifyMode mode, const RunOptions& o
     return result;
 }
 
-bool is_apl_path(const fs::path& file)
+// ---------------------------------------------------------------------------
+// 檔案身分
+
+std::optional<FileId> file_id(const fs::path& path)
 {
-    std::wstring extension = file.extension().native();
-    CharLowerBuffW(extension.data(), static_cast<DWORD>(extension.size()));
-    return extension == L".apl";
+    // FILE_FLAG_BACKUP_SEMANTICS 才能開啟資料夾；預設跟隨 junction／符號連結，取得的是最終目標
+    HANDLE handle = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES,
+                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                                FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+        return std::nullopt;
+    std::optional<FileId> result;
+    // 磁碟區序號＋64 位元檔案索引（NTFS 上唯一；index 保留 128 位元空間）
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (GetFileInformationByHandle(handle, &info)) {
+        FileId id;
+        id.volume = info.dwVolumeSerialNumber;
+        const std::uint64_t index = (static_cast<std::uint64_t>(info.nFileIndexHigh) << 32) | info.nFileIndexLow;
+        std::memcpy(id.index.data(), &index, sizeof(index));
+        result = id;
+    }
+    CloseHandle(handle);
+    return result;
 }
 
-// 依 SDK 13.50 CAPELink::ParseData 的解析方式預先檢查，避免其固定長度緩衝區溢位（規格 5.5.3）
-std::optional<Error> validate_apl(const fs::path& file)
+void SourceSet::add(const fs::path& input)
 {
-    if (!is_apl_path(file))
-        return std::nullopt;
+    if (const auto id = file_id(input))
+        ids_.insert(*id);
+    // APL 的映像檔也是來源：SDK 解碼 APL 時讀取的是映像檔
+    if (const auto image = apl_image_path(input)) {
+        if (const auto id = file_id(*image))
+            ids_.insert(*id);
+    }
+}
+
+bool SourceSet::contains(const fs::path& path) const
+{
+    const auto id = file_id(path);
+    return id && ids_.contains(*id);
+}
+
+// ---------------------------------------------------------------------------
+// 與 SDK 13.50 一致的檔名分類與 UTF-8 解碼
+
+SdkFileKind sdk_file_kind(const fs::path& file)
+{
+    // CreateIAPEDecompress：從整個路徑字串的結尾往前找「.」（找不到時停在第一個字元），
+    // 再以 StringIsEqual（towlower 逐字比對）與 ".apl"、".mac"、".ape" 比較到字串結尾
+    const std::wstring& name = file.native();
+    if (name.empty())
+        return SdkFileKind::other;
+    std::size_t pos = name.size();
+    while (pos > 0 && (pos == name.size() || name[pos] != L'.'))
+        --pos;
+    const std::wstring_view extension = std::wstring_view(name).substr(pos);
+    auto equals = [&](std::wstring_view expected) {
+        return extension.size() == expected.size() &&
+               std::ranges::equal(extension, expected, [](wchar_t a, wchar_t b) { return towlower(a) == towlower(b); });
+    };
+    if (equals(L".apl"))
+        return SdkFileKind::apl;
+    if (equals(L".mac") || equals(L".ape"))
+        return SdkFileKind::ape;
+    return SdkFileKind::other;
+}
+
+bool is_apl_path(const fs::path& file)
+{
+    return sdk_file_kind(file) == SdkFileKind::apl;
+}
+
+std::wstring sdk_utf8_to_wide(std::string_view text)
+{
+    // CAPECharacterHelper::GetUTFNFromUTF8 的逐位元組移植：只看前導位元組決定長度，不檢查延續位元組，
+    // 無法以 16 位元表示的字碼改成 '?'。輸入在第一個 NUL 結束（SDK 以 strlen 計算長度）。
+    if (const auto nul = text.find('\0'); nul != std::string_view::npos)
+        text = text.substr(0, nul);
+    const auto* p = reinterpret_cast<const unsigned char*>(text.data());
+    const std::size_t length = text.size();
+
+    std::size_t characters = 0;
+    for (std::size_t index = 0; index < length;) {
+        if ((p[index] & 0x80) == 0)
+            index += 1;
+        else if ((p[index] & 0xF0) == 0xF0)
+            index += 4;
+        else if ((p[index] & 0xE0) == 0xE0)
+            index += 3;
+        else
+            index += 2;
+        if (index > length)
+            break;
+        ++characters;
+    }
+
+    std::wstring result;
+    result.reserve(characters);
+    std::size_t index = 0;
+    for (std::size_t c = 0; c < characters; ++c) {
+        std::int64_t code = 0;
+        if ((p[index] & 0x80) == 0) {
+            code = p[index];
+            index += 1;
+        } else if ((p[index] & 0xF0) == 0xF0) {
+            code = ((static_cast<std::int64_t>(p[index]) & 0x07) << 18) | ((static_cast<std::int64_t>(p[index + 1]) & 0x3F) << 12) |
+                   ((static_cast<std::int64_t>(p[index + 2]) & 0x3F) << 6) | (static_cast<std::int64_t>(p[index + 3]) & 0x3F);
+            index += 4;
+        } else if ((p[index] & 0xE0) == 0xE0) {
+            code = ((static_cast<std::int64_t>(p[index]) & 0x1F) << 12) | ((static_cast<std::int64_t>(p[index + 1]) & 0x3F) << 6) |
+                   (static_cast<std::int64_t>(p[index + 2]) & 0x3F);
+            index += 3;
+        } else {
+            code = ((static_cast<std::int64_t>(p[index]) & 0x3F) << 6) | (static_cast<std::int64_t>(p[index + 1]) & 0x3F);
+            index += 2;
+        }
+        const auto ch = static_cast<wchar_t>(code);
+        result.push_back(static_cast<std::int64_t>(ch) == code ? ch : L'?');
+    }
+    return result;
+}
+
+namespace {
+
+// 嚴格的 UTF-8 檢查（拒絕過長編碼、代理字元與 BMP 以外的字元）。
+// 通過檢查的字串，SDK 的寬鬆解碼與標準解碼結果相同；其餘一律拒絕，避免「檢查的路徑」與「SDK 開啟的路徑」不同。
+bool is_strict_bmp_utf8(std::string_view text)
+{
+    const auto* p = reinterpret_cast<const unsigned char*>(text.data());
+    const std::size_t n = text.size();
+    auto cont = [&](std::size_t i) { return i < n && (p[i] & 0xC0) == 0x80; };
+    for (std::size_t i = 0; i < n;) {
+        const unsigned char c = p[i];
+        if (c < 0x80) {
+            ++i;
+        } else if (c >= 0xC2 && c <= 0xDF) {
+            if (!cont(i + 1))
+                return false;
+            i += 2;
+        } else if (c >= 0xE0 && c <= 0xEF) {
+            if (!cont(i + 1) || !cont(i + 2))
+                return false;
+            if (c == 0xE0 && p[i + 1] < 0xA0)
+                return false;  // 過長編碼
+            if (c == 0xED && p[i + 1] > 0x9F)
+                return false;  // 代理字元
+            i += 3;
+        } else {
+            return false;  // 0x80–0xC1 開頭、4 位元組以上（SDK 會改成 '?'）
+        }
+    }
+    return true;
+}
+
+constexpr std::string_view kAplHeader = "[Monkey's Audio Image Link File]";
+constexpr std::string_view kAplImageTag = "Image File=";
+constexpr std::string_view kAplStartTag = "Start Block=";
+constexpr std::string_view kAplFinishTag = "Finish Block=";
+
+struct AplInspection {
+    bool sdk_link = false;  // SDK 會把這個檔案當成連結檔
+    fs::path image;         // SDK 實際開啟的映像檔（sdk_link 時）
+};
+
+// 依 SDK 13.50 CreateIAPEDecompress 與 CAPELink::ParseData 的解析方式預先檢查，避免其固定長度緩衝區溢位（規格 5.5.3）
+std::expected<AplInspection, Error> inspect_apl(const fs::path& file)
+{
+    const bool by_name = is_apl_path(file);
+
+    // SDK 只讀前 4096 位元組，並以第一個 NUL 為結尾
+    std::string head;
+    {
+        std::ifstream in(file, std::ios::binary);
+        if (!in) {
+            if (by_name)
+                return std::unexpected(make_error(errc::input_not_found, path_to_utf8(file)));
+            return AplInspection{};
+        }
+        head.assign(4096, '\0');
+        in.read(head.data(), static_cast<std::streamsize>(head.size()));
+        head.resize(static_cast<std::size_t>(in.gcount()));
+    }
+    if (const auto nul = head.find('\0'); nul != std::string::npos)
+        head.resize(nul);
+
+    // 檔名不是 APL、內容也沒有連結檔頭：不是 APL
+    if (!by_name && head.find(kAplHeader) == std::string::npos)
+        return AplInspection{};
 
     constexpr std::size_t kMaxChars = MAX_PATH - 1;  // SDK 的緩衝區為 MAX_PATH（含結尾 NUL）
-    auto invalid = [](std::string detail) { return make_error(errc::invalid_apl, std::move(detail)); };
+    auto invalid = [](std::string detail) { return std::unexpected(make_error(errc::invalid_apl, std::move(detail))); };
 
     const std::wstring& apl_path = file.native();
     if (apl_path.size() > kMaxChars)
         return invalid(std::string(tr("The APL file path is longer than 259 characters")));
 
-    // SDK 只讀前 4096 位元組，並以第一個 NUL 為結尾
-    std::ifstream in(file, std::ios::binary);
-    if (!in)
-        return make_error(errc::input_not_found, path_to_utf8(file));
-    std::string head(4096, '\0');
-    in.read(head.data(), static_cast<std::streamsize>(head.size()));
-    head.resize(static_cast<std::size_t>(in.gcount()));
-    if (const auto nul = head.find('\0'); nul != std::string::npos)
-        head.resize(nul);
-
-    constexpr std::string_view kImageTag = "Image File=";
-    const auto tag = head.find(kImageTag);
+    const auto tag = head.find(kAplImageTag);
     if (tag == std::string::npos)
-        return std::nullopt;  // SDK 不會視為連結檔，也不會複製路徑；交由 SDK 回報格式錯誤
+        return AplInspection{};  // SDK 不會視為連結檔，也不會複製路徑；交由 SDK 回報格式錯誤
 
-    const auto begin = tag + kImageTag.size();
+    const auto begin = tag + kAplImageTag.size();
     auto end = head.find_first_of("\r\n", begin);
     if (end == std::string::npos)
         end = head.size();
     const std::string image = head.substr(begin, end - begin);
     if (image.size() > kMaxChars)
         return invalid(trf("Image File= is {} bytes long; the limit is 259 bytes", image.size()));
+    if (!is_strict_bmp_utf8(image))
+        return invalid(std::string(tr("Image File= is not valid UTF-8, or contains characters the SDK cannot represent")));
 
-    // 只限 Image File= 的值：拒絕 UNC 與裝置路徑（\\server\share、\\?\、\\.\、//server）
-    auto is_slash = [](char c) { return c == '\\' || c == '/'; };
-    if (image.size() >= 2 && is_slash(image[0]) && is_slash(image[1]))
+    // 以下一律檢查 SDK 解碼後的字串，也就是 SDK 實際使用的路徑
+    const std::wstring wide_image = sdk_utf8_to_wide(image);
+    auto is_slash = [](wchar_t c) { return c == L'\\' || c == L'/'; };
+    // 只限 Image File= 的值：拒絕 UNC 與裝置路徑（\\server\share、\\?\、\\.\、//server）及 NT 物件路徑（\??\）
+    if ((wide_image.size() >= 2 && is_slash(wide_image[0]) && is_slash(wide_image[1])) ||
+        (wide_image.size() >= 4 && is_slash(wide_image[0]) && wide_image[1] == L'?' && wide_image[2] == L'?' &&
+         is_slash(wide_image[3])))
         return invalid(std::string(tr("Image File= must not be a network (UNC) or device path")));
 
     // 與 SDK 相同：映像檔名不含反斜線時，接在 APL 檔所在資料夾之後
-    const std::wstring wide_image = from_utf8(image);
     std::wstring combined = wide_image;
     if (wide_image.find(L'\\') == std::wstring::npos && apl_path.find(L'\\') != std::wstring::npos)
         combined = apl_path.substr(0, apl_path.rfind(L'\\') + 1) + wide_image;
     if (combined.size() > kMaxChars)
         return invalid(std::string(tr("The linked image file path is longer than 259 characters")));
+
+    // SDK 只有在檔名規則為 .apl，且四個標記都存在時才當成連結檔
+    AplInspection result;
+    result.sdk_link = by_name && head.find(kAplHeader) != std::string::npos &&
+                      head.find(kAplStartTag) != std::string::npos && head.find(kAplFinishTag) != std::string::npos;
+    if (result.sdk_link)
+        result.image = fs::path(combined);
+    return result;
+}
+
+std::uint32_t load_le32(const unsigned char* p)
+{
+    return static_cast<std::uint32_t>(p[0]) | (static_cast<std::uint32_t>(p[1]) << 8) |
+           (static_cast<std::uint32_t>(p[2]) << 16) | (static_cast<std::uint32_t>(p[3]) << 24);
+}
+
+std::uint16_t load_le16(const unsigned char* p)
+{
+    return static_cast<std::uint16_t>(p[0] | (p[1] << 8));
+}
+
+} // namespace
+
+std::optional<Error> validate_apl(const fs::path& file)
+{
+    if (auto inspection = inspect_apl(file); !inspection)
+        return inspection.error();
     return std::nullopt;
 }
 
-OpResult write_file(const fs::path& output, const std::vector<unsigned char>& bytes, OverwritePolicy policy)
+std::optional<fs::path> apl_image_path(const fs::path& file)
+{
+    auto inspection = inspect_apl(file);
+    if (!inspection || !inspection->sdk_link)
+        return std::nullopt;
+    return std::move(inspection->image);
+}
+
+std::optional<detail::ApeHeaderFacts> detail::read_ape_header(const fs::path& file)
+{
+    // 依 SDK 13.50 CAPEHeader::FindDescriptor／AnalyzeCurrent／AnalyzeOld 讀取相同位置的欄位
+    std::ifstream in(file, std::ios::binary);
+    if (!in)
+        return std::nullopt;
+    auto read_at = [&](std::int64_t offset, void* buffer, std::size_t size) -> std::size_t {
+        in.clear();
+        in.seekg(offset);
+        if (!in)
+            return 0;
+        in.read(static_cast<char*>(buffer), static_cast<std::streamsize>(size));
+        return static_cast<std::size_t>(in.gcount());
+    };
+
+    // FindDescriptor：略過 ID3v2（與其後的 0 填充），再往後掃描最多 1 MB 找 "MAC " 或 "MACF"
+    std::int64_t junk = 0;
+    unsigned char id3[10]{};
+    read_at(0, id3, sizeof(id3));
+    if (id3[0] == 'I' && id3[1] == 'D' && id3[2] == '3') {
+        const std::uint32_t length = ((id3[6] & 127u) << 21) | ((id3[7] & 127u) << 14) | ((id3[8] & 127u) << 7) | (id3[9] & 127u);
+        const bool footer = (id3[5] & 16) != 0;
+        junk = static_cast<std::int64_t>(length) + (footer ? 20 : 10);
+        if (!footer) {
+            in.clear();
+            in.seekg(junk);
+            char c = 0;
+            while (in.get(c) && c == 0)
+                ++junk;
+        }
+    }
+    constexpr std::size_t kScan = 1024 * 1024;
+    // 一般檔案的描述區塊就在開頭：先讀 4 KB，找不到才讀完整的 1 MB 範圍
+    std::vector<unsigned char> window(4096);
+    window.resize(read_at(junk, window.data(), window.size()));
+    if (window.size() < 4 ||
+        !(window[0] == 'M' && window[1] == 'A' && window[2] == 'C' && (window[3] == ' ' || window[3] == 'F'))) {
+        window.assign(kScan + 4, 0);
+        window.resize(read_at(junk, window.data(), window.size()));
+    }
+    if (window.size() < 4)
+        return std::nullopt;
+    std::optional<std::size_t> found;
+    for (std::size_t k = 0; k + 4 <= window.size() && k <= kScan; ++k) {
+        if (window[k] == 'M' && window[k + 1] == 'A' && window[k + 2] == 'C' && (window[k + 3] == ' ' || window[k + 3] == 'F')) {
+            found = k;
+            break;
+        }
+    }
+    if (!found)
+        return std::nullopt;  // SDK 會回報不是 APE 檔
+    junk += static_cast<std::int64_t>(*found);
+
+    unsigned char common[6]{};
+    if (read_at(junk, common, sizeof(common)) != sizeof(common))
+        return std::nullopt;
+    const int version = load_le16(&common[4]);
+
+    ApeHeaderFacts facts;
+    facts.junk_bytes = junk;
+    facts.version = version;
+    if (version >= 3980) {
+        unsigned char descriptor[sizeof(APE::APE_DESCRIPTOR)]{};
+        if (read_at(junk, descriptor, sizeof(descriptor)) != sizeof(descriptor))
+            return std::nullopt;
+        const std::uint32_t descriptor_bytes = load_le32(&descriptor[offsetof(APE::APE_DESCRIPTOR, nDescriptorBytes)]);
+        const std::uint32_t seek_bytes = load_le32(&descriptor[offsetof(APE::APE_DESCRIPTOR, nSeekTableBytes)]);
+        std::int64_t header_pos = junk + static_cast<std::int64_t>(sizeof(descriptor));
+        if (static_cast<std::int64_t>(descriptor_bytes) - static_cast<std::int64_t>(sizeof(descriptor)) > 0)
+            header_pos = junk + descriptor_bytes;
+        unsigned char header[sizeof(APE::APE_HEADER)]{};
+        if (read_at(header_pos, header, sizeof(header)) != sizeof(header))
+            return std::nullopt;
+        facts.total_frames = load_le32(&header[offsetof(APE::APE_HEADER, nTotalFrames)]);
+        facts.seek_elements = static_cast<int>(seek_bytes / 4);
+        // 與 SDK 的 APE_INFO_FILE_INFO 相同的計算：音訊資料（含原始檔尾端資料）的結尾位置
+        auto field = [&](std::size_t offset) { return static_cast<std::int64_t>(load_le32(&descriptor[offset])); };
+        facts.audio_end = junk + field(offsetof(APE::APE_DESCRIPTOR, nDescriptorBytes)) +
+                          field(offsetof(APE::APE_DESCRIPTOR, nHeaderBytes)) + seek_bytes +
+                          field(offsetof(APE::APE_DESCRIPTOR, nHeaderDataBytes)) +
+                          ((field(offsetof(APE::APE_DESCRIPTOR, nAPEFrameDataBytesHigh)) << 32) |
+                           field(offsetof(APE::APE_DESCRIPTOR, nAPEFrameDataBytes))) +
+                          field(offsetof(APE::APE_DESCRIPTOR, nTerminatingDataBytes));
+    } else {
+        // APE_HEADER_OLD：cID[4]、nVersion、nCompressionLevel、nFormatFlags、nChannels、nSampleRate、
+        // nHeaderBytes、nTerminatingBytes、nTotalFrames、nFinalFrameBlocks（共 32 位元組）
+        unsigned char header[32]{};
+        if (read_at(junk, header, sizeof(header)) != sizeof(header))
+            return std::nullopt;
+        const std::uint16_t flags = load_le16(&header[8]);
+        facts.total_frames = load_le32(&header[24]);
+        std::int64_t pos = junk + static_cast<std::int64_t>(sizeof(header));
+        if (flags & APE_FORMAT_FLAG_HAS_PEAK_LEVEL)
+            pos += 4;
+        if (flags & APE_FORMAT_FLAG_HAS_SEEK_ELEMENTS) {
+            unsigned char count[4]{};
+            if (read_at(pos, count, sizeof(count)) != sizeof(count))
+                return std::nullopt;
+            facts.seek_elements = static_cast<std::int32_t>(load_le32(count));
+        } else {
+            facts.seek_elements = static_cast<int>(facts.total_frames);  // SDK 以 int 保存，超過 INT_MAX 時為負數
+        }
+    }
+    return facts;
+}
+
+std::optional<Error> check_seek_table(const fs::path& file)
+{
+    // SDK 配置 nSeekTableElements 個項目，APE_INFO_SEEK_BYTE 卻只以 nTotalFrames 檢查索引（docs/sdk-issues.md）
+    const auto facts = detail::read_ape_header(file);
+    if (!facts)
+        return std::nullopt;  // 開不了或不是 APE 的檔案由 SDK 回報
+    if (facts->version < 3980 && facts->total_frames == 0)
+        return std::nullopt;  // SDK 的 AnalyzeOld 會直接拒絕
+    if (facts->seek_elements < 0 || facts->seek_elements < static_cast<std::int64_t>(facts->total_frames))
+        return make_error(errc::invalid_seek_table, trf("{0} seek table entries for {1} frames: {2}", facts->seek_elements,
+                                                        facts->total_frames, path_to_utf8(file)));
+    return std::nullopt;
+}
+
+std::optional<Error> check_sdk_input(const fs::path& file)
+{
+    auto inspection = inspect_apl(file);
+    if (!inspection)
+        return inspection.error();
+    if (inspection->sdk_link) {
+        std::error_code ec;
+        if (fs::is_regular_file(inspection->image, ec))
+            return check_seek_table(inspection->image);
+        return std::nullopt;  // 映像檔不存在由 SDK 回報
+    }
+    if (sdk_file_kind(file) == SdkFileKind::ape)
+        return check_seek_table(file);
+    return std::nullopt;
+}
+
+OpResult write_file(const fs::path& output, const std::vector<unsigned char>& bytes, OverwritePolicy policy,
+                    const SourceSet* sources)
 {
     std::error_code ec;
     if (fs::exists(output, ec)) {
         if (fs::is_directory(output, ec))
             return failure(errc::output_directory, output, path_to_utf8(output));
+        if (auto source = check_not_source({}, output, sources))
+            return *std::move(source);
         if (policy == OverwritePolicy::fail)
             return failure(errc::output_exists, output, path_to_utf8(output));
         if (policy == OverwritePolicy::skip)
@@ -584,7 +963,7 @@ OpResult write_file(const fs::path& output, const std::vector<unsigned char>& by
             return failure(APE_ERROR_IO_WRITE, output);
         }
     }
-    return commit(temp, output, policy);
+    return commit(temp, output, policy, {}, sources);
 }
 
 int logical_processor_count()

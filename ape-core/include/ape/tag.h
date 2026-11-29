@@ -70,6 +70,10 @@ std::expected<TagWriteResult, Error> write_tags(const std::filesystem::path& fil
 // 這種檔案交給 SDK 寫入標籤、轉檔或解碼時，會截到音訊、無限迴圈或輸出錯誤的尾端資料。
 std::optional<Error> check_tag_region(const std::filesystem::path& ape_file);
 
+// 這個檔案的格式是否允許寫入標籤：APL 依規格唯讀（errc::apl_read_only）；
+// 3.98 以前的 APE 沒有描述區塊、無法可靠取得音訊結尾（errc::tag_legacy_format）。
+std::optional<Error> check_tag_write_supported(const std::filesystem::path& file);
+
 // 欄位名稱檢查：ASCII 0x20–0x7E、2～255 字元、不可為 APEv2 保留名稱
 std::optional<Error> validate_field_name(std::string_view name);
 
@@ -104,8 +108,9 @@ struct ImportedTags {
 };
 ImportedTags read_import_tags(const std::filesystem::path& audio);
 
-// 把資料寫成檔案（暫存檔＋改名，沿用覆寫政策）
+// 把資料寫成檔案（暫存檔＋改名，沿用覆寫政策）。output 指到 sources 中的任何一個檔案時一律拒絕
+// （errc::output_is_source），用於封面與 CUE 匯出，避免覆寫來源的 APE／APL。
 OpResult write_file(const std::filesystem::path& output, const std::vector<unsigned char>& bytes,
-                    OverwritePolicy policy);
+                    OverwritePolicy policy, const SourceSet* sources = nullptr);
 
 } // namespace ape

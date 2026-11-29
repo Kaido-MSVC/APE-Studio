@@ -1,6 +1,7 @@
 #pragma once
 
 #include "context.h"
+#include "tag_edit.h"
 
 #include "ape/tag.h"
 
@@ -21,17 +22,8 @@ public:
     void refresh_texts();
 
 private:
-    struct Row {
-        std::string name;
-        std::string original_name;  // 讀入時的名稱；新欄位為空
-        std::string value;
-        bool binary = false;
-        bool read_only = false;
-        std::size_t data_size = 0;
-    };
-
     void wire();
-    void apply_loaded(std::filesystem::path file, ape::TagInfo info, bool blocked);
+    void apply_loaded(std::filesystem::path file, ape::TagInfo info, bool blocked, bool read_only_format);
     void push_rows();
     void update_cover();
     void update_cuesheet_text();
@@ -43,12 +35,14 @@ private:
     Context& ctx_;
     std::filesystem::path file_;
     ape::TagInfo original_;
-    std::vector<Row> rows_;
+    std::vector<TagRowState> rows_;
     // 尚未儲存的封面與 Cuesheet 變更：值為 nullopt 表示刪除
-    std::map<std::string, std::optional<std::vector<unsigned char>>> pending_covers_;
-    std::optional<std::optional<std::string>> pending_cuesheet_;
+    PendingCovers pending_covers_;
+    PendingCuesheet pending_cuesheet_;
     std::shared_ptr<slint::VectorModel<TagRow>> model_;
-    int load_generation_ = 0;
+    // 背景工作（載入、封面與 CUE 匯入、儲存、封面解碼）只套用到發起時的文件
+    DocumentSession session_;
+    bool saving_ = false;
     std::string after_load_message_;  // 儲存後重新載入時顯示
 };
 

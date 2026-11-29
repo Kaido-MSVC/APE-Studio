@@ -1,6 +1,6 @@
-# 0.1.0 發布候選驗證報告
+# 0.1.1 發布候選驗證報告
 
-階段 D（封裝）。依規格第 11 節與 `D:\tools\msi-packaging-rules.md` 第 10、12 節。**尚未正式發布**：不建立 GitHub Release、不 push。
+0.1.1 是安全修正版（外部安全審查報告的查證與修正，見第 8 節）。第 1～7 節原為 0.1.0 階段 D（封裝）的紀錄，0.1.1 重新封裝後更新產物、自動檢查與 MSI 測試；0.1.0 的歷史結果保留並標明版本。依規格第 11 節與 `D:\tools\msi-packaging-rules.md` 第 10、12 節。**尚未正式發布**：不建立 GitHub Release、不建立 tag、不 push。
 
 ## 1. 工具鏈與版本（2026-11-29 實際查詢）
 
@@ -18,13 +18,24 @@
 
 | 檔案 | 說明 |
 |---|---|
-| `dist\APE-Studio-0.1.0-win-x64.zip` | Portable ZIP（解壓後直接執行） |
-| `dist\APE-Studio-0.1.0-win-x64-zh-TW.msi` | MSI，繁體中文安裝精靈 |
-| `dist\APE-Studio-0.1.0-win-x64-en-US.msi` | MSI，英文安裝精靈 |
-| `dist\APE-Studio-0.1.0-win-x64-ja-JP.msi` | MSI，日文安裝精靈 |
+| `dist\APE-Studio-0.1.1-win-x64.zip` | Portable ZIP（解壓後直接執行） |
+| `dist\APE-Studio-0.1.1-win-x64-zh-TW.msi` | MSI，繁體中文安裝精靈 |
+| `dist\APE-Studio-0.1.1-win-x64-en-US.msi` | MSI，英文安裝精靈 |
+| `dist\APE-Studio-0.1.1-win-x64-ja-JP.msi` | MSI，日文安裝精靈 |
 | `dist\SHA256SUMS.txt` | 只含上列四個公開發布的檔案 |
 
-測試用（不可發布，不在 SHA256SUMS）：`dist\upgrade-test\0.1.1\`（版本暫時改為 0.1.1 建置，之後已改回 0.1.0）、`dist\upgrade-test\rollback\`（會在 InstallFinalize 前故意失敗的 MSI，只能用 `-RollbackTest` 產生）。
+0.1.1 的 SHA-256（2026-11-30 封裝，`dist\SHA256SUMS.txt`）：
+
+```
+2162aa99ff42f1ca2eda891f3a223de797e4d0f4c4f0334c1ce1ced694ecd5c1 *APE-Studio-0.1.1-win-x64.zip
+3003e5ded6c7175af4c24dce28134d65f13b65ee7aaee06541e78c845c1dad0e *APE-Studio-0.1.1-win-x64-zh-TW.msi
+953e18b786ad71dbcfe5dc7b6734f7c7d39de90f17980f0c785cf3f5afd986fe *APE-Studio-0.1.1-win-x64-en-US.msi
+2624bf559e1139c52e703be0f88b29f1a8701276f23fa43250533e41ab9beba4 *APE-Studio-0.1.1-win-x64-ja-JP.msi
+```
+
+舊版：0.1.0 的 ZIP、三個 MSI 與 SHA256SUMS.txt 移到 `dist\previous\0.1.0\`（逐檔核對與備份 `APE-Studio-0.1.0-dist.zip` 相同），作為 MSI 升級測試的舊版；0.1.0 的 MSI 測試紀錄、stage、obj 一併移入。`dist\` 最上層只有 0.1.1。
+
+測試用（不可發布，不在 SHA256SUMS）：`dist\upgrade-test\rollback\APE-Studio-0.1.1-win-x64-rollbacktest-zh-TW.msi`（以 0.1.1 程式碼產生、會在 InstallFinalize 前故意失敗的 MSI，只能用 `-RollbackTest` 產生；0.1.1 起 `-RollbackTest` 不產生 ZIP）。0.1.0 時期的 `dist\upgrade-test\0.1.1\`（以 0.1.0 程式碼、暫時改版本號建置）與舊的故障回復 MSI 已刪除，避免與正式 0.1.1 同名但內容不同的檔案並存。
 
 MSI 的語言：依規則第 5 節評估，Windows Installer 沒有正式支援「依顯示語言自動套用內嵌語言轉換」，因此提供三個獨立 MSI。三者 UpgradeCode 相同；ProductCode 由版本產生（同版本的三種語言相同），所以同版本的其他語言 MSI 會被 Windows Installer 以 1638 擋下，不會產生重複的產品登錄；不同版本之間可跨語言升級。
 
@@ -32,12 +43,13 @@ MSI 的語言：依規則第 5 節評估，Windows Installer 沒有正式支援�
 
 | 檢查 | 結果 |
 |---|---|
-| EXE 版本資源 | `ape-studio.exe`、`ape-studio-cli.exe` 的 ProductVersion／FileVersion 為 0.1.0、CompanyName 為 Kaido-MSVC，與 CMake、MSI ProductVersion、檔名一致（封裝腳本會檢查，不符就停止） |
+| EXE 版本資源 | `ape-studio.exe`、`ape-studio-cli.exe` 的 ProductVersion／FileVersion 為 0.1.1、CompanyName 為 Kaido-MSVC，與 CMake、MSI ProductVersion、檔名一致（封裝腳本會檢查，不符就停止） |
 | `dumpbin /dependents` | GUI 需要 `msvcp140.dll`、`msvcp140_atomic_wait.dll`、`vcruntime140.dll`、`vcruntime140_1.dll`（比原型多 `msvcp140_atomic_wait.dll`）；`slint_cpp.dll` 需要前兩者之外的 `msvcp140.dll`、`vcruntime140.dll`；CLI 只依賴 kernel32、user32。`D3DCOMPILER_47.dll`、UCRT 為 Windows 內建，不附。紀錄：`dist\logs\dependents.txt` |
 | ICE 驗證（`wix msi validate`） | 三個 MSI 都沒有錯誤或警告。紀錄：`dist\logs\ice-*.txt` |
 | ZIP 與 MSI 內容一致 | 三個 MSI 各含 470 個檔案，全部的 SHA-256 都與發布資料夾（ZIP 的內容）相同；主要執行檔與共用檔逐一比對。紀錄：`dist\logs\msi-vs-zip-sha256.txt` |
-| Portable ZIP 乾淨資料夾測試 | 解壓到新的空資料夾後直接執行：CLI encode → decode 逐位元組還原；GUI 正常啟動，執行中載入的 `msvcp140*.dll`、`vcruntime140*.dll`、`slint_cpp.dll` 都來自解壓資料夾（`ucrtbase.dll`、`D3DCOMPILER_47.dll` 來自 System32） |
-| 自動測試 | CTest（integration、gui、translations）全部通過 |
+| Portable ZIP 乾淨資料夾測試 | （0.1.0 實測）解壓到新的空資料夾後直接執行：CLI encode → decode 逐位元組還原；GUI 正常啟動，執行中載入的 `msvcp140*.dll`、`vcruntime140*.dll`、`slint_cpp.dll` 都來自解壓資料夾（`ucrtbase.dll`、`D3DCOMPILER_47.dll` 來自 System32）。0.1.1 的檔案組成與 0.1.0 相同（470 個檔案、相同的 4 個 VC++ Runtime DLL），未重做 |
+| 0.1.1 封裝內容 | 發布資料夾的兩個 EXE 為 0.1.1；`THIRD_PARTY_NOTICES.txt` 由目前的 `collect-licenses.ps1` 重新產生，已含 Slint Discussions #15247 的詢問紀錄（審查報告指出 0.1.0 產物的通知早於詢問紀錄，0.1.1 已重新產生）；封裝內的 CLI 對惡意 `.apl` 回報 `invalid_apl` |
+| 自動測試 | 0.1.1：CTest 四組（integration、gui、security、translations）全部通過（2026-11-30，338 項 ok、0 項失敗，83.6 秒）；ASan 建置的惡意測試檔 59 項全部通過（第 8 節） |
 
 ## 4. 安全：cargo audit（Slint 1.19.1 的 Cargo.lock）
 
@@ -86,7 +98,15 @@ APE Studio 的執行路徑：
 
 ## 6. MSI 實機測試（需要你操作）
 
-perMachine 安裝需要系統管理員權限，本次的工作階段沒有提升權限，所以 MSI 的實際安裝、升級與解除安裝**尚未執行**，以下由你操作。測試前請確認沒有安裝任何版本的 APE Studio。
+perMachine 安裝需要系統管理員權限，Claude 的工作階段沒有提升權限，MSI 的實際安裝、升級與解除安裝由你操作。測試前請確認沒有安裝任何版本的 APE Studio。
+
+0.1.1 起，`msi-test.ps1` 的舊版是 `dist\previous\0.1.0\` 的**正式 0.1.0**，新版是 `dist\` 的**正式 0.1.1**（不再使用以 0.1.0 程式碼暫時改版本號建置的 0.1.1）；B 組的故障回復 MSI 以 0.1.1 程式碼產生：
+
+```
+pwsh -File tools\package\package.ps1 -RollbackTest -MsiVersion 0.1.1 -Out dist\upgrade-test\rollback -Cultures zh-TW
+```
+
+（已於 2026-11-30 產生；檔案數改由各版本的 ZIP 計算。）
 
 ### 6.1 自動化部分（靜默安裝，約 3～5 分鐘）
 
@@ -121,7 +141,11 @@ A0、A、B 組全部通過；C 組的**跨語言升級失敗**：以 zh-TW 0.1.1
 
 記錄掃描（`dist\msi-test\*.log`，共 14 個）：「傳回值 3」只出現在預期失敗的 5 個步驟（A0 兩次、A3、B2、C2b）；成功的 9 個步驟沒有失敗的動作，所有記錄都沒有 1926、存取被拒或其他 Windows Installer 錯誤。測試結束後沒有殘留的產品登錄、安裝資料夾或捷徑。
 
-### 6.2 人工操作部分（2026-11-30 使用者實測：M1～M8 全部通過，階段 D 驗收完成）
+### 6.1.3 0.1.1 執行結果
+
+**尚未執行**（需要系統管理員權限）。執行 6.1 的步驟後，把 `dist\msi-test\result.txt` 的內容貼給我，我再補上結果。這次的 A2、C2 是正式 0.1.0 → 正式 0.1.1 的升級，A3、C2b 是 0.1.1 安裝後以正式 0.1.0 降版。
+
+### 6.2 人工操作部分（0.1.0：2026-11-30 使用者實測 M1～M8 全部通過，階段 D 驗收完成；0.1.1 未要求重做）
 
 | # | 操作 | 預期 |
 |---|---|---|
@@ -136,8 +160,36 @@ A0、A、B 組全部通過；C 組的**跨語言升級失敗**：以 zh-TW 0.1.1
 
 ## 7. 未完成或未驗證的項目
 
-- Slint 授權確認：已於 2026-11-30 在 GitHub Discussions 詢問（slint-ui/slint#15247），等候回覆。收到回覆後更新規格 11.1 與 THIRD_PARTY_NOTICES.txt 並重新封裝；目前 `dist\` 內的 THIRD_PARTY_NOTICES.txt 是詢問前的版本。
-- RUSTSEC-2026-0592：0.1.0 不升版（第 4.1 節），等 Slint 下一個修正版再更新。
+- MSI 自動測試（0.1.1，含 0.1.0 → 0.1.1 升級）：尚未執行，見 6.1.3。
+- GUI 標籤頁的新提示（APL／舊版 APE 只能檢視）與封面預覽失敗時的預設圖：Slint 編譯通過、資料處理由 `gui_logic_tests` 測試，畫面本身未以截圖確認。
+- 8.3 短檔名別名：專案所在的 D: 磁碟區沒有 8.3 短檔名，CTest 中略過；另在 C: 的暫存資料夾執行 `core_tests` 確認通過。
+- Slint 授權確認：已於 2026-11-30 在 GitHub Discussions 詢問（slint-ui/slint#15247），等候回覆。收到回覆後更新規格 11.1 與 THIRD_PARTY_NOTICES.txt 並重新封裝；0.1.1 的 THIRD_PARTY_NOTICES.txt 已含詢問紀錄。
+- RUSTSEC-2026-0592：不升版（第 4.1 節），等 Slint 下一個修正版再更新；0.1.1 未重新執行 cargo audit（Slint 與 Cargo.lock 未變更）。
 - 數位簽章：未簽章，不宣稱已簽章。
 - 裁減建置：只量容量，未做完整功能測試（見 `docs\size-report.md`）。
 - 高 DPI 下的安裝精靈畫面由 Windows Installer 標準對話方塊處理，未另外驗證。
+
+## 8. 外部安全審查報告的查證（0.1.1，2026-11-30）
+
+報告：另一個 AI 以 security-audit（Full Audit Mode、Quick profile）唯讀審查 0.1.0（`d9bcafd`），4 項功能缺失、5 項待驗證風險（原始報告在專案外，只讀取、未修改；內容只作參考）。每一項都讀原始碼確認，並以 **0.1.0 正式發布的 CLI**（SHA-256 與 0.1.0 ZIP 內的檔案相同）做最小重現，再以 0.1.1 的回歸測試確認修正。
+
+| # | 報告項目 | 結論 | 0.1.0 重現結果 | 0.1.1 修正 | 回歸測試 |
+|---|---|---|---|---|---|
+| 1 | 批次覆寫破壞同批次的其他來源；CLI 封面／CUE 匯出缺少同檔檢查 | **確認** | `convert src\a.ape out\a.ape -o out --overwrite overwrite`：第一個工作的輸出取代第二個來源（3 秒的檔案變成 10 秒）；`tag export-cover x.ape -o x.ape --overwrite overwrite`：250 KB 的 APE 變成 58 位元組的 PNG | 派工前以 `GetFileInformationByHandle` 收集整批來源的磁碟區序號與檔案索引（`ape::SourceSet`），precheck 與覆寫前再確認；`output_is_source`。CLI、GUI 佇列、CLI／GUI 匯出都套用；APL 的映像檔也算來源 | `core_tests`（大小寫、`\\?\`、硬連結、junction、8.3 五種別名 × encode／convert／write_file）；`security-tests.ps1` 第 1 項 |
+| 2 | GUI 儲存標籤時改寫未編輯的欄位 | **確認** | 原始碼：載入時以「; 」連接、儲存時一律送出並以「;」拆開、去空白、略過空值。單元測試重現 `" Lead space; semi "`、`["AC;DC","  padded  "]`、`["Rock","","Pop"]` 三種值經「連接→拆開」都會改變 | 抽出 `tag_edit.cpp`：只送出名稱或值實際變更的欄位；改名但值未變沿用原始值陣列；標籤損毀需整個重寫時，未編輯欄位以原始值寫回 | `gui_logic_tests` 第 2 項（經 ape-core 實際寫入讀回，逐值比對） |
+| 3 | 背景匯入封面／CUE 時切換檔案，結果寫進新檔案 | **確認** | 原始碼：完成回呼直接寫 `pending_covers_`／`pending_cuesheet_`，沒有檢查文件；拖放的 `load()` 不受忙碌條件限制；儲存完成的重新載入也沒有檢查 | `DocumentSession`：每次載入文件世代加一，匯入與儲存在發起時取得 Ticket（含同欄位的操作序號），完成時對象不同就丟棄；儲存中拒絕換檔 | `gui_logic_tests` 第 3 項（模擬 A 發起、切到 B 後完成；同欄位較早發起較晚完成；重新載入後一律不套用） |
+| 4 | CLI tag 批次不檢查 Ctrl+C | **確認** | 以 `ctrlbreak`（讀到第一行輸出後送出 CTRL_BREAK_EVENT）執行 400 個檔案的 `tag set`：0.1.0 全部修改、結束代碼 0 | 每個檔案開始前檢查停止旗標，之後的檔案標記 `cancelled`，結束代碼 130 | `security-tests.ps1` 第 4 項（實測：處理 39 個、取消 361 個，取消的檔案雜湊不變，結束代碼 130） |
+| 5 | APL 預檢與 SDK 判斷不一致 | **確認**（兩條路徑都成立） | 檔名為 `.apl`：0.1.0 略過檢查，SDK 堆疊溢位，`info` 以 0xC0000409 結束。`Image File=` 以過長編碼 `C1 9C` 寫成 `\\?\C:\…`：0.1.0 放行，SDK 開啟成功（結束代碼 0）；一般寫法被拒 | 逐字移植 SDK 的副檔名規則（`sdk_file_kind`）與 UTF-8 解碼（`sdk_utf8_to_wide`）；內容含連結檔頭的檔案也檢查；`Image File=` 須為嚴格 UTF-8、只含 BMP 字元；所有判斷以 SDK 解碼後的路徑進行，另拒絕 `\??\`。見 `sdk-issues.md` 第 4 項 | `core_tests` 的 SDK 規則；`security-tests.ps1` 第 5 項 7 種惡意 APL × info／verify／tag show／decode，合法 APL 3 種 |
+| 6 | 規格規定 APL 唯讀，核心卻允許寫入；舊版 APE 可能進入 SDK 截斷 | **確認** | APL：`tag set` 成功（違反規格 5.5.1）。3.97 格式檔尾放一個宣告 1532 位元組的合法空標籤：`tag set` 成功，檔案由 4068 變成 2583 位元組（截掉 1532 位元組的音框資料） | APL 標籤寫入一律拒絕（`apl_read_only`）；無法可靠取得音訊結尾（3.98 以前）一律拒絕（`tag_legacy_format`）；音訊結尾改由 ape-core 解析描述區塊計算，不再開啟 SDK。GUI 對這兩種檔案只允許檢視 | `security-tests.ps1` 第 6 項（set／clear 都拒絕、雜湊不變；3.98 以後照常寫入） |
+| 7 | SDK seek table 索引上限與配置元素數不一致 | **確認** | Release 建置不會當掉（0.1.0 回報 `input_file_too_small`），但 `ScheduleFrameDecode` 先以超出範圍的索引讀取陣列。ASan 建置直接呼叫 SDK：`heap-buffer-overflow`，`APEInfo.cpp:327`，配置於 `Convert32BitSeekTable` 的 16 位元組（2 項）陣列 | 不修改 SDK：`check_seek_table` 依 SDK 規則自行解析檔頭，項目數為負或少於音框數時回報 `invalid_seek_table`；所有開啟 SDK 解碼器的入口都先檢查。見 `sdk-issues.md` 第 5 項 | `security-tests.ps1` 第 7 項 5 種惡意 APE × info／verify／decode／convert＋tag set；ASan 下 `sdk_seek_repro` 重現 |
+| 8 | WIC 縮圖失敗時改用原始尺寸配置 | **部分成立** | 程式缺陷屬實：縮圖失敗分支改用檔頭宣告的原始寬高配置 RGBA 緩衝區。但以惡意 PNG（IHDR 宣告 60000×60000、16000×16000）實測，Windows 內建 WIC 的縮圖器 Initialize 都成功，BMP／GIF 的超大尺寸則在解碼器階段就被拒絕；在一般環境下沒能觸發這個分支（記憶體不足或第三方 WIC 解碼器可能觸發） | 依指示修正：來源寬高上限 16,384、像素總數上限 6,400 萬、預覽長邊上限 1,024；縮圖失敗或超過上限時回傳失敗並顯示預設圖，不配置原始尺寸；實際輸出尺寸須與規劃相同。GUI 的「有封面資料」與「預覽成功」分開，預覽失敗仍可匯出 | `gui_logic_tests` 第 8 項（以測試掛勾模擬縮圖失敗；惡意 PNG 3 種；峰值記憶體增加 < 64 MB） |
+| 9 | 報告中的其他項目 | 見下 | | | |
+
+第 9 項（報告中其他敘述）：
+
+- **0.1.0 產物內的通知文件早於 Slint 授權詢問紀錄**：屬實（第 7 節原本就有記錄）。0.1.1 以目前的 `collect-licenses.ps1` 重新封裝，`THIRD_PARTY_NOTICES.txt` 已含詢問紀錄。
+- **既有取消測試只從程式內發出停止要求，CLI tag 的 Windows 主控台路徑未測**：屬實，已由第 4 項的 `ctrlbreak` 實際送出主控台事件補上。限制：`GenerateConsoleCtrlEvent` 無法對指定程序群組送 CTRL_C，因此送 CTRL_BREAK；CLI 以同一個處理常式處理兩者。
+- **延後的覆蓋範圍**（更多原生音訊容器的解析、原生 DLL 載入與最新相依通報、MSI 自訂位置在提升權限下的 ACL／重新解析點、Windows 共用路徑與檔案別名）：報告本身沒有提出具體缺失，這次不另外審查。其中「檔案別名」已由第 1 項的檔案身分比對涵蓋輸出保護的部分。
+- 報告的「本機 SHA-256 與 SHA256SUMS 相符」、「LastTest.log 記錄三組通過」等敘述屬實，但都是 0.1.0 的狀態。
+
+**ASan**（`asan` preset，MSVC 14.52 `/fsanitize=address`，ape-core、SDK、CLI 與測試工具全部以 ASan 建置；只執行 `security-tests.ps1 -MaliciousOnly -Asan`）：59 項全部通過。惡意 APL、APE、PNG 經 ape-core 處理時 ASan 沒有任何報告；`sdk_seek_repro` 直接呼叫 SDK 時回報 heap-buffer-overflow（重現第 7 項），正常檔案則沒有報告。

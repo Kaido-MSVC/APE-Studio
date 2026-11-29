@@ -72,11 +72,14 @@ Copy-Item "docs\cli.md" (Join-Path $stage "docs")
 if ($LASTEXITCODE -ne 0) { throw "授權文件收集失敗" }
 
 # --- Portable ZIP -------------------------------------------------------------
-Add-Type -AssemblyName System.IO.Compression.FileSystem
+# 故障回復測試用的建置不產生 ZIP：避免出現與正式版同名、內容卻不同的檔案
 $zip = Join-Path $Out "$name.zip"
-if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip }
-[IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
-Write-Host "ZIP：$zip"
+if (-not $RollbackTest) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip }
+    [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
+    Write-Host "ZIP：$zip"
+}
 
 # --- MSI ----------------------------------------------------------------------
 # ProductCode：由版本產生的固定 GUID（UUID v5）。同版本的三種語言相同，新版本自動不同。

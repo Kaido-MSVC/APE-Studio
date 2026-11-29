@@ -2,7 +2,31 @@
 
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號採用 [語意化版本](https://semver.org/lang/zh-TW/)。
 
-## [0.1.0] - 未發布（發布候選）
+## [0.1.1] - 未發布（發布候選）
+
+安全修正版。依外部安全審查報告（以 0.1.0 `d9bcafd` 為基準）逐項查證，修正確認成立的項目；查證結論與測試見 `docs/release-verification.md` 第 8 節，SDK 相關問題見 `docs/sdk-issues.md` 第 4、5 項。
+
+### 安全性
+
+- **批次輸出與匯出不再覆寫來源檔**：派工前以磁碟區序號與檔案索引收集整批來源的實際身分，輸出指到任何一個來源時一律拒絕（新錯誤 `output_is_source`），涵蓋硬連結、8.3 短檔名、大小寫差異、junction、`\\?\` 字首等別名；APL 連結的映像檔也算來源。CLI 的 `export-cover`／`export-cue` 與 GUI 的封面／CUE 匯出套用同樣的檢查。0.1.0 在 `--overwrite overwrite` 時，批次中某個工作的輸出可能取代同批次的另一個來源檔，`export-cover -o <來源>` 會把 APE 換成圖片。
+- **APL 預檢與 SDK 一致**：SDK 會當成 APL 的檔名（例如檔名就是 `.apl`）與內容含連結檔頭的檔案都會檢查；`Image File=` 須為有效 UTF-8 且只含 BMP 字元，路徑以 SDK 的解碼結果判斷，另拒絕 `\??\` 路徑。0.1.0 對檔名 `.apl` 略過檢查（SDK 堆疊緩衝區溢位），且以過長編碼的 `\` 可繞過 UNC／裝置路徑限制。
+- **seek table 不完整的 APE 不交給 SDK**：項目數少於音框數時回報 `invalid_seek_table`（verify 判定為損毀），避免 SDK 13.50 的堆積越界讀取。
+- **標籤寫入限制**：APL 依規格只能讀取（`apl_read_only`）；3.98 以前的 APE 無法可靠取得音訊結尾，標籤寫入一律拒絕（`tag_legacy_format`），避免 SDK 依標籤 footer 截到音訊。
+- **封面預覽**：限制來源圖片的寬高（16,384）與像素總數（6,400 萬），縮圖失敗時改顯示預設圖，不再改用原始尺寸配置像素緩衝區。
+
+### 修正
+
+- GUI 標籤編輯器儲存時只送出實際變更的欄位；沒有編輯過的欄位保留原始值（包含分號、前後空白、NUL 分隔的多值與空值）。0.1.0 即使只改封面，也會把含分號的值拆成多值、去掉前後空白。
+- GUI 背景匯入封面或 CUE 時切換檔案，較晚完成的匯入不再寫進新檔案的待儲存狀態；同一欄位以最後發起的匯入為準。儲存中不允許換檔（拖放與按鈕相同）。
+- GUI 封面預覽失敗時仍可匯出、刪除封面（預覽與「有封面資料」分開判斷）。
+- CLI `tag` 批次在處理每個檔案前檢查 Ctrl+C，取消後不再修改後續檔案，結束代碼 130（依 `docs/cli.md`）。0.1.0 會繼續處理全部檔案並回傳 0。
+
+### 測試
+
+- 新增 `tests/security-tests.ps1`（CTest `security`）、`gui_logic_tests`、`core_tests` 的檔案身分與 SDK 規則測試；惡意測試檔（APL、seek table、PNG）在測試時產生。
+- 新增 `asan` preset（MSVC `/fsanitize=address`，含 SDK），只用來跑惡意測試檔；另以 `sdk_seek_repro` 重現 SDK 本身的越界讀取。
+
+## [0.1.0] - 未發布（發布候選；產物已備份，由 0.1.1 取代）
 
 第一個版本。Windows 11 x64，GUI（Slint）與命令列工具（ape-studio-cli）共用同一個核心（ape-core，Monkey's Audio SDK 13.50）。
 

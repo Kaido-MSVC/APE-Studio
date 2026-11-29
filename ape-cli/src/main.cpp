@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <format>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <print>
@@ -642,6 +643,15 @@ int run_jobs(const CommandSpec& spec, const Options& options)
     if (spec.has_output)
         assign_outputs(tasks, options, spec.command);
 
+    // 派工前收集整批來源檔的實際身分：輸出指到任何一個來源（含硬連結、短檔名等別名）時一律拒絕
+    auto sources = std::make_shared<ape::SourceSet>();
+    if (spec.has_output) {
+        for (const Task& task : tasks) {
+            if (!task.setup_error)
+                sources->add(task.input);
+        }
+    }
+
     const int jobs = ape::plan_parallel_jobs(options.jobs, options.threads, ape::logical_processor_count());
     const bool show_progress = !options.json && tasks.size() == 1 && _isatty(_fileno(stderr));
     std::mutex print_mutex;
@@ -656,7 +666,7 @@ int run_jobs(const CommandSpec& spec, const Options& options)
             task.result = {ape::Status::failed, task.output, task.setup_error, {}};
         } else {
             int last_percent = -1;
-            ape::RunOptions run{options.threads, g_stop.get_token(), {}};
+            ape::RunOptions run{options.threads, g_stop.get_token(), {}, sources};
             if (show_progress) {
                 run.progress = [&](double fraction) {
                     const int percent = static_cast<int>(fraction * 100.0);
@@ -1057,8 +1067,13 @@ int run_tag(std::span<wchar_t*> args)
         std::optional<ape::TagInfo> shown;
         std::optional<ape::TagWriteResult> written;
         auto fail = [&](ape::Error error) { task.result = {ape::Status::failed, {}, std::move(error), {}}; };
+        // 匯出的目的地不得是來源（APE／APL 與其映像檔）
+        ape::SourceSet export_sources;
 
-        if (task.setup_error) {
+        // Ctrl+C：已處理的檔案保留結果，尚未開始的檔案不再修改（docs/cli.md：結束代碼 130）
+        if (g_stop.stop_requested()) {
+            task.result = {ape::Status::cancelled, {}, ape::make_error(ape::errc::cancelled), {}};
+        } else if (task.setup_error) {
             fail(*task.setup_error);
         } else if (options.action == "show") {
             if (auto tag = ape::read_tags(task.input))
@@ -1073,6 +1088,7 @@ int run_tag(std::span<wchar_t*> args)
         } else {
             // export-cover／export-cue
             const auto tag = ape::read_tags(task.input);
+            export_sources.add(task.input);
             if (!tag) {
                 fail(tag.error());
             } else {
@@ -1089,7 +1105,7 @@ int run_tag(std::span<wchar_t*> args)
                                                     : iequals_ascii(wanted, ape::kCoverBack) ? L".cover-back"
                                                                                              : L".cover";
                         task.result = ape::write_file(export_path(options, task.input, suffix + ape::from_utf8(image->extension)),
-                                                      image->data, options.policy);
+                                                      image->data, options.policy, &export_sources);
                     }
                 } else {
                     std::string text;
@@ -1097,7 +1113,8 @@ int run_tag(std::span<wchar_t*> args)
                         text += (i ? "\r\n" : "") + field->values[i];
                     std::vector<unsigned char> bytes{0xEF, 0xBB, 0xBF};  // UTF-8 BOM（規格 5.5.4）
                     bytes.insert(bytes.end(), text.begin(), text.end());
-                    task.result = ape::write_file(export_path(options, task.input, L".cue"), bytes, options.policy);
+                    task.result = ape::write_file(export_path(options, task.input, L".cue"), bytes, options.policy,
+                                                  &export_sources);
                 }
             }
         }
@@ -1124,6 +1141,8 @@ int run_tag(std::span<wchar_t*> args)
         if (r.status == ape::Status::failed) {
             say(stderr, "[{0}/{1}] Failed  {2}: {3} (code {4})", index, tasks.size(), ape::path_to_utf8(task.input),
                 r.error->message, r.error->code);
+        } else if (r.status == ape::Status::cancelled) {
+            std::println("{}", trf("[{0}/{1}] {2}  {3}", index, tasks.size(), status_text(r.status), ape::path_to_utf8(task.input)));
         } else if (shown) {
             if (index > 1)
                 std::println();

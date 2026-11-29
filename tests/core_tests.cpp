@@ -1,13 +1,22 @@
-// ape-core 單元測試：JSON writer、平行工作數規劃、取消與暫存檔清理。
+// ape-core 單元測試：JSON writer、平行工作數規劃、取消與暫存檔清理、
+// 檔案身分與來源保護（0.1.1 第 1 項）、與 SDK 一致的檔名分類與 UTF-8 解碼（0.1.1 第 5 項）。
 // 用法：core_tests <工作資料夾> <輸入 WAV（建議 30 秒以上，讓取消來得及發生）>
 
 #include "ape/batch.h"
 #include "ape/core.h"
 #include "ape/json.h"
+#include "ape/tag.h"
+
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
 
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
+#include <format>
 #include <filesystem>
+#include <memory>
 #include <print>
 #include <stop_token>
 #include <string>
@@ -102,6 +111,103 @@ void test_same_file(const fs::path& input)
     check(fs::exists(input) && fs::file_size(input) > 0, "來源檔未被破壞");
 }
 
+// --- 0.1.1 第 1 項：檔案身分涵蓋各種別名，輸出指到任何來源時一律拒絕 -------------------------
+
+void test_file_identity(const fs::path& dir, const fs::path& wav)
+{
+    const fs::path base = dir / L"identity";
+    fs::create_directories(base / L"real");
+    const fs::path original = base / L"real" / L"Source File Long Name.ape";
+    const auto encoded = ape::encode_file(wav, original, ape::CompressionLevel::fast, ape::OverwritePolicy::overwrite, {});
+    check(encoded.status == ape::Status::ok, "第1項：準備來源 APE");
+    const auto size = fs::file_size(original);
+
+    std::vector<std::pair<std::string, fs::path>> aliases;
+    // 大小寫差異
+    std::wstring upper = original.native();
+    CharUpperBuffW(upper.data(), static_cast<DWORD>(upper.size()));
+    aliases.emplace_back("大小寫不同", upper);
+    // \\?\ 字首
+    aliases.emplace_back("\\\\?\\ 字首", fs::path(L"\\\\?\\" + fs::absolute(original).native()));
+    // 硬連結
+    const fs::path hard = base / L"hardlink.ape";
+    fs::remove(hard);
+    if (CreateHardLinkW(hard.c_str(), original.c_str(), nullptr))
+        aliases.emplace_back("硬連結", hard);
+    else
+        check(false, "第1項：建立硬連結");
+    // junction（不需要系統管理員權限）
+    const fs::path junction = base / L"junction";
+    if (!fs::exists(junction)) {
+        const std::wstring command = std::format(L"cmd /c mklink /J \"{}\" \"{}\" >nul", junction.native(), (base / L"real").native());
+        _wsystem(command.c_str());
+    }
+    if (fs::exists(junction / original.filename()))
+        aliases.emplace_back("junction", junction / original.filename());
+    else
+        check(false, "第1項：建立 junction");
+    // 8.3 短檔名（磁碟區停用 8.3 時略過）
+    wchar_t short_name[MAX_PATH]{};
+    if (GetShortPathNameW(original.c_str(), short_name, MAX_PATH) > 0 && fs::path(short_name) != original)
+        aliases.emplace_back("8.3 短檔名", fs::path(short_name));
+    else
+        std::println("略過  第1項：此磁碟區沒有 8.3 短檔名");
+
+    ape::SourceSet sources;
+    sources.add(original);
+    const auto id = ape::file_id(original);
+    for (const auto& [what, alias] : aliases) {
+        check(ape::file_id(alias) == id && sources.contains(alias), std::format("第1項：{} 視為同一個來源檔", what));
+    }
+    const fs::path other = base / L"other.ape";
+    fs::copy_file(original, other, fs::copy_options::overwrite_existing);
+    check(!sources.contains(other), "第1項：內容相同的另一個檔案不是來源");
+
+    // 批次：輸出指到另一個來源（經由各種別名）時，即使 overwrite 也拒絕，來源不變
+    auto shared = std::make_shared<ape::SourceSet>(sources);
+    shared->add(wav);
+    ape::RunOptions options;
+    options.sources = shared;
+    for (const auto& [what, alias] : aliases) {
+        const auto result = ape::encode_file(wav, alias, ape::CompressionLevel::fast, ape::OverwritePolicy::overwrite, options);
+        check(result.status == ape::Status::failed && result.error && result.error->id == "output_is_source" &&
+                  fs::file_size(original) == size,
+              std::format("第1項：encode 輸出為來源的{}時拒絕，來源未變", what));
+    }
+    const auto converted = ape::convert_file(other, upper, ape::CompressionLevel::high, ape::OverwritePolicy::overwrite, options);
+    check(converted.status == ape::Status::failed && converted.error && converted.error->id == "output_is_source",
+          "第1項：convert 輸出為同批次另一個來源時拒絕");
+    // 封面／CUE 匯出（write_file）
+    const std::vector<unsigned char> bytes{1, 2, 3};
+    for (const auto& [what, alias] : aliases) {
+        const auto result = ape::write_file(alias, bytes, ape::OverwritePolicy::overwrite, &sources);
+        check(result.status == ape::Status::failed && result.error && result.error->id == "output_is_source" &&
+                  fs::file_size(original) == size,
+              std::format("第1項：匯出到來源的{}時拒絕", what));
+    }
+    const auto ok = ape::write_file(base / L"export.bin", bytes, ape::OverwritePolicy::overwrite, &sources);
+    check(ok.status == ape::Status::ok, "第1項：匯出到其他位置照常寫入");
+}
+
+// --- 0.1.1 第 5 項：與 SDK 一致的檔名分類與 UTF-8 解碼 --------------------------------------
+
+void test_sdk_rules()
+{
+    using K = ape::SdkFileKind;
+    check(ape::sdk_file_kind(L"C:\\x\\.apl") == K::apl, "第5項：檔名 \".apl\" 與 SDK 一樣視為 APL（std::filesystem 視為沒有副檔名）");
+    check(ape::sdk_file_kind(L"C:\\x\\a.APL") == K::apl, "第5項：.APL 大小寫不拘");
+    check(ape::sdk_file_kind(L"C:\\dir.apl\\file") == K::other, "第5項：資料夾名稱的 .apl 不算（SDK 比對到字串結尾）");
+    check(ape::sdk_file_kind(L"C:\\x\\a.apl.") == K::other, "第5項：結尾多一個點時 SDK 不視為 APL");
+    check(ape::sdk_file_kind(L".ape") == K::ape && ape::sdk_file_kind(L"a.MAC") == K::ape, "第5項：.ape／.mac 與 SDK 一致");
+    check(!ape::is_apl_path(L"C:\\x\\a.apl2"), "第5項：.apl2 不是 APL");
+
+    check(ape::sdk_utf8_to_wide("\xC1\x9C") == L"\\", "第5項：SDK 把過長編碼 C1 9C 解成反斜線");
+    check(ape::sdk_utf8_to_wide("\xC3\x41") == L"\u00C1", "第5項：SDK 不檢查延續位元組（C3 41 → U+00C1）");
+    check(ape::sdk_utf8_to_wide("A\xF0\x9F\x98\x80") == L"A?", "第5項：BMP 以外的字元被 SDK 改成 ?");
+    check(ape::sdk_utf8_to_wide("\xE4\xB8\xAD a") == L"\u4E2D a", "第5項：正常 UTF-8 與標準解碼相同");
+    check(ape::sdk_utf8_to_wide("ab\xE4") == L"ab", "第5項：結尾不完整的字元被 SDK 捨棄");
+}
+
 } // namespace
 
 int wmain(int argc, wchar_t** argv)
@@ -117,6 +223,8 @@ int wmain(int argc, wchar_t** argv)
     test_jobs();
     test_cancel(dir, input);
     test_same_file(input);
+    test_file_identity(dir, input);
+    test_sdk_rules();
 
     std::println("{}", g_failures == 0 ? "全部通過" : "有失敗項目");
     return g_failures == 0 ? 0 : 1;
