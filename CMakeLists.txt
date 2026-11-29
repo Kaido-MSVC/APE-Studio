@@ -1,0 +1,33 @@
+cmake_minimum_required(VERSION 4.5)
+
+project(APEStudio
+    VERSION 0.1.0
+    DESCRIPTION "Monkey's Audio (APE) encoder, decoder and tag manager"
+    LANGUAGES C CXX)
+
+if(NOT WIN32)
+    message(FATAL_ERROR "APE Studio 目前只支援 Windows。")
+endif()
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# 發布用執行檔與 DLL 集中輸出到 bin/，方便直接執行與計算 Release 資料夾容量。
+# 不使用全域 CMAKE_RUNTIME_OUTPUT_DIRECTORY，以免 slint-compiler.exe 等建置工具混入。
+set(APE_STUDIO_BIN_DIR "${CMAKE_BINARY_DIR}/bin")
+
+option(APE_STUDIO_BUILD_GUI "建置 Slint GUI（需要 Rust 工具鏈）" ON)
+option(APE_STUDIO_BUILD_TESTS "建置測試與比對工具" ON)
+
+add_subdirectory(third_party)
+add_subdirectory(ape-core)
+add_subdirectory(ape-cli)
+
+if(APE_STUDIO_BUILD_GUI)
+    add_subdirectory(ape-gui)
+endif()
+
+if(APE_STUDIO_BUILD_TESTS)
+    add_subdirectory(tests)
+endif()

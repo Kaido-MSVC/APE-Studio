@@ -1,0 +1,96 @@
+import { Button } from "std-widgets.slint";
+
+export global Api {
+    pure callback has-files(data-transfer) -> bool;
+    callback files-dropped(data-transfer);
+}
+
+component Blob inherits Rectangle {
+    width: self.height;
+    border-radius: self.height / 2;
+}
+
+export component MainWindow inherits Window {
+    title: "APE Studio 原型";
+    preferred-width: 820px;
+    preferred-height: 520px;
+
+    in property <bool> mica-mode;
+    in property <string> renderer-info: "渲染器：偵測中…";
+    in property <string> window-info: "HWND：尚未取得";
+    in property <string> dwm-info: "DWM：尚未套用";
+    // 由 Win32 IDropTarget 設定：檔案總管的檔案拖到視窗上方時為 true
+    in property <bool> external-drag;
+    in property <string> files-info:"把檔案從檔案總管拖到這裡，或按「選擇檔案…」";
+
+    callback open-files();
+    callback toggle-mica();
+
+    background: root.mica-mode ? transparent : @linear-gradient(135deg, #1b2a52 0%, #2d1b4e 55%, #0f3b4a 100%);
+
+    // 背景色塊：讓 backdrop-blur 的效果肉眼可辨
+    if !root.mica-mode: Rectangle {
+        Blob { x: 40px; y: 40px; height: 220px; background: #ff6b6b; }
+        Blob { x: 360px; y: 260px; height: 240px; background: #4ecdc4; }
+        Blob { x: 600px; y: 30px; height: 180px; background: #ffd93d; }
+        Rectangle { x: 0px; y: 230px; width: parent.width; height: 6px; background: #ffffff; }
+    }
+
+    Rectangle {
+        x: 70px;
+        y: 60px;
+        width: parent.width - 140px;
+        height: parent.height - 120px;
+        border-radius: 18px;
+        border-width: 1px;
+        border-color: #ffffff60;
+        background: root.mica-mode ? #ffffff18 : #ffffff28;
+        backdrop-blur: 24px;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 10px;
+
+            Text { text: "毛玻璃面板（Slint backdrop-blur 24px）"; font-size: 20px; color: white; font-weight: 600; }
+            Text { text: root.renderer-info; color: #f0f4ff; }
+            Text { text: root.window-info; color: #f0f4ff; }
+            Text { text: root.dwm-info; color: #f0f4ff; wrap: word-wrap; }
+
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+                Button { text: "選擇檔案…"; clicked => { root.open-files(); } }
+                Button { text: root.mica-mode ? "改回視窗內漸層" : "套用 DWM Mica"; clicked => { root.toggle-mica(); } }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                min-height: 120px;
+                border-radius: 12px;
+                border-width: 2px;
+                border-color: drop.has-drag || root.external-drag ? #9fe8a0 : #ffffff50;
+                background: drop.has-drag || root.external-drag ? #9fe8a030 : #00000020;
+
+                drop := DropArea {
+                    can-drop(event) => {
+                        Api.has-files(event.data) ? DragAction.copy : DragAction.none
+                    }
+                    dropped(event) => {
+                        Api.files-dropped(event.data);
+                        return event.proposed-action;
+                    }
+                }
+
+                Text {
+                    x: 16px;
+                    y: 12px;
+                    width: parent.width - 32px;
+                    height: parent.height - 24px;
+                    text: root.files-info;
+                    color: white;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}
