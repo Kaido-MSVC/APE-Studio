@@ -1070,3 +1070,147 @@ msgstr "{} kbps"
 
 msgid "{} must be written as name=value"
 msgstr "{} は 名前=値 の形式で指定してください"
+
+msgid "                          (the original chunks are kept in the APE file either way)"
+msgstr "                          （変換の有無にかかわらず、元のチャンクは APE ファイル内に保持されます）"
+
+msgid "      Note: {}"
+msgstr "      注意：{}"
+
+msgid "      Tags: no metadata to convert"
+msgstr "      タグ：変換できるメタデータはありません"
+
+msgid "      Tags: {0} fields converted from {1}"
+msgstr "      タグ：{1} から {0} 個のフィールドを変換しました"
+
+msgid "  --no-import-tags        Do not convert ID3v2 / LIST INFO metadata in the source into APEv2 tags"
+msgstr "  --no-import-tags        入力ファイルの ID3v2／LIST INFO メタデータを APEv2 タグに変換しない"
+
+msgid "  ·  {0} tag fields from {1}"
+msgstr "  ·  {1} から {0} 個のタグフィールドを変換"
+
+msgid "  ·  {0} tag fields from {1}, {2} items skipped"
+msgstr "  ·  {1} から {0} 個のタグフィールドを変換、{2} 件をスキップ"
+
+msgid "APIC picture type {0} (\"{1}\", {2} bytes) was skipped; only type 3 (front cover) and 4 (back cover) are converted"
+msgstr "APIC 画像タイプ {0}（「{1}」、{2} バイト）をスキップしました。変換するのはタイプ 3（表紙）と 4（裏表紙）だけです"
+
+msgid "APIC picture type {0} has an unsupported format (MIME \"{1}\") and was skipped"
+msgstr "APIC 画像タイプ {0} は未対応の形式（MIME「{1}」）のためスキップしました"
+
+msgid "An APIC picture that only links to an external file was skipped"
+msgstr "外部ファイルへのリンクだけの APIC 画像をスキップしました"
+
+msgid "An additional APIC picture of type {} was skipped; only the first one is converted"
+msgstr "タイプ {} の 2 枚目以降の APIC 画像をスキップしました。変換するのは最初の 1 枚だけです"
+
+msgid "COMM with description \"{}\" was not converted (only comments without a description become Comment)"
+msgstr "説明が「{}」の COMM は変換しませんでした（説明のないコメントだけを Comment に変換します）"
+
+msgid "Convert ID3v2 / LIST INFO to APE tags when encoding"
+msgstr "エンコード時に ID3v2／LIST INFO を APE タグに変換"
+
+msgid "ID3v2 frame APIC contains no image data and was skipped"
+msgstr "ID3v2 フレーム APIC に画像データがないためスキップしました"
+
+msgid "ID3v2 frame APIC has no terminator after the MIME type and was skipped"
+msgstr "ID3v2 フレーム APIC の MIME タイプに終端の NUL がないためスキップしました"
+
+msgid "ID3v2 frame APIC has no terminator after the description and was skipped"
+msgstr "ID3v2 フレーム APIC の説明に終端の NUL がないためスキップしました"
+
+msgid "ID3v2 frame COMM has no terminator after the description and was skipped"
+msgstr "ID3v2 フレーム COMM の説明に終端の NUL がないためスキップしました"
+
+msgid "ID3v2 frame COMM is too short and was skipped"
+msgstr "ID3v2 フレーム COMM が短すぎるためスキップしました"
+
+msgid "ID3v2 frame TXXX has no terminator after the description and was skipped"
+msgstr "ID3v2 フレーム TXXX の説明に終端の NUL がないためスキップしました"
+
+msgid "ID3v2 frame {0} declares {1} bytes but only {2} bytes remain in the tag"
+msgstr "ID3v2 フレーム {0} は {1} バイトと宣言していますが、タグ内には {2} バイトしか残っていません"
+
+msgid "ID3v2 frame {0} is larger than {1} bytes and was skipped"
+msgstr "ID3v2 フレーム {0} が {1} バイトを超えるためスキップしました"
+
+msgid "ID3v2 frame {0} uses an unknown text encoding ({1}) and was skipped"
+msgstr "ID3v2 フレーム {0} は不明な文字エンコーディング（{1}）のためスキップしました"
+
+msgid "ID3v2 frame {} is compressed or encrypted and was skipped"
+msgstr "ID3v2 フレーム {} は圧縮または暗号化されているためスキップしました"
+
+msgid "ID3v2 frame {} is empty and was skipped"
+msgstr "ID3v2 フレーム {} は空のためスキップしました"
+
+msgid "ID3v2 frame {} is truncated and was skipped"
+msgstr "ID3v2 フレーム {} が途中で切れているためスキップしました"
+
+msgid "ID3v2 frames without an APEv2 mapping were not converted: {}"
+msgstr "APEv2 に対応しない ID3v2 フレームは変換しませんでした：{}"
+
+msgid "ID3v2.2 is not supported"
+msgstr "ID3v2.2 には対応していません"
+
+msgid "LIST INFO item {} extends past the chunk; the remaining items were ignored"
+msgstr "LIST INFO の項目 {} がチャンクの範囲を超えているため、以降の項目は無視しました"
+
+msgid "LIST INFO items without an APEv2 mapping were not converted: {}"
+msgstr "APEv2 に対応しない LIST INFO の項目は変換しませんでした：{}"
+
+msgid "LIST INFO text was read as {}"
+msgstr "LIST INFO の文字は {} として読み取りました"
+
+msgid "LIST INFO was not used because the file has an ID3v2 tag"
+msgstr "ID3v2 タグがあるため LIST INFO は使用しませんでした"
+
+msgid "No ID3v2 header"
+msgstr "ID3v2 ヘッダーがありません"
+
+msgid "TXXX \"{0}\" was skipped: {1}"
+msgstr "TXXX「{0}」をスキップしました：{1}"
+
+msgid "TXXX \"{}\" was skipped because the same field already comes from a standard frame"
+msgstr "同じ名前のフィールドが標準フレームから変換済みのため、TXXX「{}」をスキップしました"
+
+msgid "The ID3v2 chunk could not be read"
+msgstr "ID3v2 チャンクを読み取れませんでした"
+
+msgid "The ID3v2 chunk is larger than {} bytes and was not converted"
+msgstr "ID3v2 チャンクが {} バイトを超えるため変換しませんでした"
+
+msgid "The ID3v2 extended header is larger than the tag"
+msgstr "ID3v2 拡張ヘッダーがタグ全体より大きくなっています"
+
+msgid "The ID3v2 extended header is truncated"
+msgstr "ID3v2 拡張ヘッダーが途中で切れています"
+
+msgid "The ID3v2 extended header size is invalid"
+msgstr "ID3v2 拡張ヘッダーのサイズが無効です"
+
+msgid "The ID3v2 tag declares {0} bytes but only {1} bytes are available"
+msgstr "ID3v2 タグは {0} バイトと宣言していますが、実際には {1} バイトしかありません"
+
+msgid "The ID3v2 tag declares {0} bytes; the limit is {1} bytes"
+msgstr "ID3v2 タグは {0} バイトと宣言しています。上限は {1} バイトです"
+
+msgid "The ID3v2 tag is damaged and was not converted: {}"
+msgstr "ID3v2 タグが破損しているため変換しませんでした：{}"
+
+msgid "The ID3v2 tag size is not a valid syncsafe integer"
+msgstr "ID3v2 タグのサイズが有効な syncsafe 整数ではありません"
+
+msgid "The LIST INFO chunk is larger than {} bytes and was not converted"
+msgstr "LIST INFO チャンクが {} バイトを超えるため変換しませんでした"
+
+msgid "The original chunks stay inside the APE file either way, so decoding still restores the source byte for byte."
+msgstr "変換の有無にかかわらず元のチャンクは APE ファイル内に保持されるため、デコードすると入力ファイルをバイト単位で復元できます。"
+
+msgid "The {0} chunk declares {1} bytes, which extends past the end of the file; it was not converted"
+msgstr "{0} チャンクは {1} バイトと宣言しており、ファイルの終わりを超えるため変換しませんでした"
+
+msgid "Unrecognised data after the ID3v2 frames was ignored"
+msgstr "ID3v2 フレームの後にある認識できないデータを無視しました"
+
+msgid "Unsupported ID3v2 version 2.{0}.{1}"
+msgstr "未対応の ID3v2 バージョン 2.{0}.{1} です"

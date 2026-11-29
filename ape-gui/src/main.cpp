@@ -287,6 +287,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     settings_global.set_jobs(ctx.settings.jobs);
     settings_global.set_threads(ctx.settings.threads);
     settings_global.set_open_output_when_done(ctx.settings.open_output_when_done);
+    settings_global.set_import_tags(ctx.settings.import_tags);
     settings_global.set_renderer_active(to_ss(renderer.skia ? "Skia (D3D12)" : "femtovg (OpenGL)"));
     settings_global.set_renderer_reason(static_cast<int>(renderer.reason));
     settings_global.set_logical_processors(ape::logical_processor_count());
@@ -309,6 +310,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         s.jobs = std::clamp(g.get_jobs(), 0, 64);
         s.threads = std::clamp(g.get_threads(), 1, 32);
         s.open_output_when_done = g.get_open_output_when_done();
+        s.import_tags = g.get_import_tags();
         ctx.save();
         appearance.update(true);
         if (s.language != old_language) {

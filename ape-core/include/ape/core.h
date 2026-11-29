@@ -11,6 +11,7 @@
 #include <stop_token>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace ape {
 
@@ -84,11 +85,24 @@ struct RunOptions {
     std::function<void(double)> progress;     // 0.0～1.0；在工作執行緒上呼叫
 };
 
+// encode 時把 WAV／AIFF 內的中繼資料轉成 APEv2 標籤的結果（規格 5.5.5）
+struct TagImportReport {
+    std::string source;              // "id3v2"、"riff_info"；空字串表示沒有轉換任何欄位
+    int field_count = 0;             // 寫入的 APE 欄位數（含封面）
+    std::vector<std::string> notes;  // 略過的項目與原因（已翻譯）
+};
+
+enum class TagImport {
+    convert,  // 預設：轉換 ID3v2（沒有時用 LIST INFO）
+    skip,     // --no-import-tags
+};
+
 struct OpResult {
     Status status = Status::ok;
     std::filesystem::path output;        // 實際寫入的檔案（略過時為預定的輸出路徑）
     std::optional<Error> error;          // failed、invalid、cancelled、skipped 時說明原因
     VerifyMode verify_mode_used = VerifyMode::full;  // 只有 verify 使用
+    std::optional<TagImportReport> tag_import;       // 只有 encode 成功且啟用轉換時
 };
 
 struct FileInfo {
@@ -118,9 +132,11 @@ bool is_apl_path(const std::filesystem::path& file);
 // 依 SDK 格式旗標回傳原始容器的副檔名（含點），例如 ".wav"、".aiff"
 std::string_view container_extension(int format_flags);
 
-// 未壓縮音訊 → APE
+// 未壓縮音訊 → APE。原始檔的所有區塊照樣存在 APE 內（解碼時逐位元組還原）；
+// tag_import 為 convert 時另把 ID3v2／LIST INFO 轉成 APEv2 標籤附加在檔尾。
 OpResult encode_file(const std::filesystem::path& input, const std::filesystem::path& output,
-                     CompressionLevel level, OverwritePolicy policy, const RunOptions& options);
+                     CompressionLevel level, OverwritePolicy policy, const RunOptions& options,
+                     TagImport tag_import = TagImport::convert);
 // APE → 原始容器
 OpResult decode_file(const std::filesystem::path& input, const std::filesystem::path& output,
                      OverwritePolicy policy, const RunOptions& options);

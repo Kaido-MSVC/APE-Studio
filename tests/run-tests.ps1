@@ -13,7 +13,9 @@ param(
     [Parameter(Mandatory)] [string] $BinDir,
     [Parameter(Mandatory)] [string] $RefDir,
     [Parameter(Mandatory)] [string] $WorkDir,
-    [string] $OfficialMac = ""
+    [string] $OfficialMac = "",
+    # EAC 抓取的實際檔案（data 之後有 LIST INFO 與 ID3v2.3）；只讀取並複製到 WorkDir，找不到時略過該組測試
+    [string] $EacSample = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -458,6 +460,185 @@ $r = Invoke-CliJson decode $bad3 -o (Join-Path $tagDir "bad3.wav")
 Check ($r.Exit -eq 1 -and $r.Json.results[0].error.id -eq "tag_overlaps_audio") "標籤蓋到音訊：decode 拒絕處理"
 $r = Invoke-CliJson verify $bad3 --mode quick
 Check ($r.Exit -eq 3 -and $r.Json.results[0].error.id -eq "tag_overlaps_audio") "標籤蓋到音訊：verify 判定為損毀（結束代碼 3）"
+
+# --- WAV／AIFF 內的 ID3v2、LIST INFO 轉成 APEv2（規格 5.5.5） -------------------
+$importDir = Join-Path $work "標籤轉換"
+New-Item -ItemType Directory -Path $importDir | Out-Null
+
+function Join-Bytes { [byte[]]($args | ForEach-Object { $_ }) }
+function Utf8([string] $s) { [Text.Encoding]::UTF8.GetBytes($s) }
+function Utf16Bom([string] $s) { Join-Bytes ([byte[]](0xFF, 0xFE)) ([Text.Encoding]::Unicode.GetBytes($s)) }
+function Latin1([string] $s) { [Text.Encoding]::Latin1.GetBytes($s) }
+function SyncSafe([int] $n) { [byte[]]((($n -shr 21) -band 0x7F), (($n -shr 14) -band 0x7F), (($n -shr 7) -band 0x7F), ($n -band 0x7F)) }
+function Be32([long] $n) { [byte[]]((($n -shr 24) -band 0xFF), (($n -shr 16) -band 0xFF), (($n -shr 8) -band 0xFF), ($n -band 0xFF)) }
+function Le32([long] $n) { [byte[]](($n -band 0xFF), (($n -shr 8) -band 0xFF), (($n -shr 16) -band 0xFF), (($n -shr 24) -band 0xFF)) }
+# v2.4 frame：大小為 syncsafe；$format 為第二個旗標位元組（0x02 = unsynchronisation）
+function Frame24([string] $id, [byte[]] $data, [int] $format = 0) { Join-Bytes (Latin1 $id) (SyncSafe $data.Length) ([byte[]](0, $format)) $data }
+function Frame23([string] $id, [byte[]] $data) { Join-Bytes (Latin1 $id) (Be32 $data.Length) ([byte[]](0, 0)) $data }
+function Id3Header([int] $major, [int] $flags, [int] $size) { Join-Bytes (Latin1 "ID3") ([byte[]]($major, 0, $flags)) (SyncSafe $size) }
+function Id3Tag([int] $major, [byte[]] $body, [int] $flags = 0) { Join-Bytes (Id3Header $major $flags $body.Length) $body }
+# unsynchronisation：每個 FF 之後插入 00
+function Unsync([byte[]] $b) {
+    $out = [Collections.Generic.List[byte]]::new()
+    foreach ($x in $b) { $out.Add($x); if ($x -eq 0xFF) { $out.Add(0) } }
+    $out.ToArray()
+}
+function Add-Chunk([string] $file, [string] $id, [byte[]] $data) {
+    $tmp = "$file.chunk"
+    [IO.File]::WriteAllBytes($tmp, $data)
+    & $wavtool append-chunk $file $id $tmp
+    if ($LASTEXITCODE -ne 0) { throw "append-chunk 失敗：$file" }
+    Remove-Item -LiteralPath $tmp
+}
+function New-TaggedAudio([string] $name, [string[]] $options = @()) {
+    $p = Join-Path $importDir $name
+    New-Audio $p 3 $options
+    $p
+}
+# encode → 讀標籤 → decode 與來源逐位元組相同
+function Test-Import([string] $wav, [string] $what, [string[]] $extra = @()) {
+    $ape = [IO.Path]::ChangeExtension($wav, ".ape")
+    $e = Invoke-CliJson encode $wav -o $ape --overwrite overwrite @extra
+    $d = Invoke-CliJson decode $ape -o "$ape.decoded$([IO.Path]::GetExtension($wav))" --overwrite overwrite
+    Check ($e.Exit -eq 0 -and $d.Exit -eq 0 -and (Same-File $wav $d.Json.results[0].output)) "$what：encode 成功，decode 與來源逐位元組相同"
+    [pscustomobject]@{ Ape = $ape; Import = $e.Json.results[0].tag_import; Tags = (Invoke-CliJson tag show $ape).Json }
+}
+$jpegBytes = Join-Bytes ([byte[]](0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10)) (Latin1 "JFIF") ([byte[]](0xFF, 0x00, 0xFF, 0xFF, 0xD9) * 20)
+$pngBytes = Join-Bytes ([byte[]](0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)) ([byte[]](1..120))
+$pngPath = Join-Path $importDir "png 原圖.png"; [IO.File]::WriteAllBytes($pngPath, $pngBytes)
+$jpegPath = Join-Path $importDir "jpeg 原圖.jpg"; [IO.File]::WriteAllBytes($jpegPath, $jpegBytes)
+
+# 1. EAC 實際檔案（ID3v2.3 UTF-16 + 已損壞的 ANSI LIST INFO）
+function Get-ApicFront([string] $wav) {
+    # 獨立於 ape-core 的簡易解析：找 "id3 " 區塊中類型 3 的 APIC，回傳圖片位元組（只處理沒有 unsynchronisation 的 v2.3）
+    $b = [IO.File]::ReadAllBytes($wav)
+    $pos = 12
+    while ($pos + 8 -le $b.Length) {
+        $id = [Text.Encoding]::ASCII.GetString($b, $pos, 4); $size = [BitConverter]::ToUInt32($b, $pos + 4)
+        if ($id -eq "id3 ") { break }
+        $pos += 8 + $size + ($size -band 1)
+    }
+    if ($id -ne "id3 " -or $b[$pos + 8 + 5] -band 0x80) { return $null }
+    $tagEnd = $pos + 18 + (([int]$b[$pos + 14] -shl 21) -bor ([int]$b[$pos + 15] -shl 14) -bor ([int]$b[$pos + 16] -shl 7) -bor [int]$b[$pos + 17])
+    $f = $pos + 18
+    while ($f + 10 -le $tagEnd -and $b[$f] -ne 0) {
+        $fid = [Text.Encoding]::ASCII.GetString($b, $f, 4)
+        $fsize = ([long]$b[$f + 4] -shl 24) -bor ([long]$b[$f + 5] -shl 16) -bor ([long]$b[$f + 6] -shl 8) -bor [long]$b[$f + 7]
+        $data = $f + 10
+        if ($fid -eq "APIC") {
+            $enc = $b[$data]; $i = $data + 1
+            while ($b[$i] -ne 0) { $i++ }
+            $type = $b[$i + 1]; $i += 2
+            if ($enc -eq 1 -or $enc -eq 2) { while (-not ($b[$i] -eq 0 -and $b[$i + 1] -eq 0)) { $i += 2 }; $i += 2 }
+            else { while ($b[$i] -ne 0) { $i++ }; $i++ }
+            if ($type -eq 3) { return [byte[]]$b[$i..($data + $fsize - 1)] }
+        }
+        $f = $data + $fsize
+    }
+    $null
+}
+if ($EacSample -and (Test-Path -LiteralPath $EacSample)) {
+    $originalHash = (Get-FileHash -LiteralPath $EacSample).Hash
+    $originalTime = (Get-Item -LiteralPath $EacSample).LastWriteTimeUtc
+    $eac = Join-Path $importDir "EAC 實際檔案.wav"
+    Copy-Item -LiteralPath $EacSample -Destination $eac
+    $r = Test-Import $eac "EAC 實際檔案"
+    Check ($r.Import.source -eq "id3v2" -and $r.Import.field_count -gt 0) "EAC 實際檔案：以 ID3v2 為準轉換 $($r.Import.field_count) 個欄位"
+    Check (@($r.Import.notes | Where-Object { $_ -match "LIST INFO" }).Count -ge 1) "EAC 實際檔案：報告說明未使用 LIST INFO"
+    $title = "Légende en sol mineur, op. 17"
+    $artist = "Anne$([char]0x2010)Sophie Mutter, Wiener Philharmoniker, James Levine"
+    Check ((Get-Field $r.Tags "Title").values[0] -eq $title) "EAC 實際檔案：tag show 的 Title 為「$title」"
+    Check ((Get-Field $r.Tags "Artist").values[0] -eq $artist) "EAC 實際檔案：tag show 的 Artist 帶正確的「‐」（U+2010）"
+    $dump = Invoke-MacTagDump $r.Ape
+    Check ($dump -match [regex]::Escape("Title: $title") -and $dump -match [regex]::Escape("Artist: $artist")) "EAC 實際檔案：[$macLabel] -tagdump 的 Title 與 Artist 正確"
+    $c = Invoke-CliJson tag export-cover $r.Ape -o (Join-Path $importDir "EAC 封面.jpg")
+    $apic = Get-ApicFront $eac
+    $apicPath = Join-Path $importDir "EAC APIC 原圖.bin"
+    if ($apic) { [IO.File]::WriteAllBytes($apicPath, [byte[]]$apic) }
+    Check ($apic -and $c.Exit -eq 0 -and (Same-File $apicPath $c.Json.results[0].output)) "EAC 實際檔案：匯出的封面與 APIC 原圖逐位元組相同（$($apic.Count) 位元組）"
+    $r2 = Test-Import $eac "EAC 實際檔案 --no-import-tags" @("--no-import-tags")
+    Check ($null -eq $r2.Import -and -not $r2.Tags.results[0].tag.has_ape_tag) "EAC 實際檔案：--no-import-tags 不產生 APE 標籤"
+    Check ((Get-FileHash -LiteralPath $EacSample).Hash -eq $originalHash -and (Get-Item -LiteralPath $EacSample).LastWriteTimeUtc -eq $originalTime) "EAC 原始檔未被修改"
+} else {
+    Write-Host "略過  EAC 實際檔案（找不到 -EacSample：$EacSample）" -ForegroundColor Yellow
+}
+
+# 2. ID3v2.4 UTF-8：extended header、多值、TXXX、COMM、frame unsynchronisation、APIC 類型 3／8
+$body = Join-Bytes ([byte[]](0, 0, 0, 6, 1, 0)) `
+    (Frame24 "TIT2" (Join-Bytes ([byte[]]3) (Utf8 "測試 v2.4 標題"))) `
+    (Frame24 "TPE1" (Join-Bytes ([byte[]]3) (Utf8 "甲") ([byte[]]0) (Utf8 "乙") ([byte[]]0))) `
+    (Frame24 "TCON" (Join-Bytes ([byte[]]3) (Utf8 "17"))) `
+    (Frame24 "TDRC" (Join-Bytes ([byte[]]3) (Utf8 "2024-05-06"))) `
+    (Frame24 "TXXX" (Join-Bytes ([byte[]]3) (Utf8 "CATALOGNUMBER") ([byte[]]0) (Utf8 "ABC-123"))) `
+    (Frame24 "COMM" (Join-Bytes ([byte[]]3) (Latin1 "jpn") ([byte[]]0) (Utf8 "註解テキスト"))) `
+    (Frame24 "COMM" (Join-Bytes ([byte[]]3) (Latin1 "eng") (Utf8 "iTunNORM") ([byte[]]0) (Utf8 " 0000"))) `
+    (Frame24 "APIC" (Unsync (Join-Bytes ([byte[]]3) (Latin1 "image/jpeg") ([byte[]](0, 3)) (Utf8 "封面") ([byte[]]0) $jpegBytes)) 0x02) `
+    (Frame24 "APIC" (Join-Bytes ([byte[]]0) (Latin1 "image/png") ([byte[]](0, 8)) (Latin1 "artist") ([byte[]]0) $pngBytes)) `
+    (Frame24 "PRIV" (Join-Bytes (Latin1 "owner") ([byte[]](0, 1, 2)))) `
+    ([byte[]](0) * 64)
+$v24 = New-TaggedAudio "ID3v2.4 UTF-8.wav"
+Add-Chunk $v24 "id3 " (Id3Tag 4 $body 0x40)
+$r = Test-Import $v24 "ID3v2.4 UTF-8"
+Check ($r.Import.source -eq "id3v2" -and (Get-Field $r.Tags "Title").values[0] -eq "測試 v2.4 標題") "ID3v2.4：UTF-8 標題（略過 extended header）"
+$a = (Get-Field $r.Tags "Artist").values
+Check ($a.Count -eq 2 -and $a[0] -eq "甲" -and $a[1] -eq "乙") "ID3v2.4：TPE1 多值轉成 2 個值"
+Check ((Get-Field $r.Tags "Genre").values[0] -eq "Rock" -and (Get-Field $r.Tags "Year").values[0] -eq "2024-05-06") "ID3v2.4：TCON 編號轉名稱、TDRC → Year"
+Check ((Get-Field $r.Tags "CATALOGNUMBER").values[0] -eq "ABC-123" -and (Get-Field $r.Tags "Comment").values[0] -eq "註解テキスト") "ID3v2.4：TXXX → 同名欄位、COMM → Comment"
+Check (@($r.Import.notes | Where-Object { $_ -match "iTunNORM" }).Count -eq 1 -and @($r.Import.notes | Where-Object { $_ -match "APIC" -and $_ -match "8" }).Count -eq 1 -and @($r.Import.notes | Where-Object { $_ -match "PRIV" }).Count -eq 1) "ID3v2.4：報告列出有說明的 COMM、APIC 類型 8 與 PRIV"
+$c = Invoke-CliJson tag export-cover $r.Ape -o (Join-Path $importDir "v24 封面.jpg")
+Check ($c.Exit -eq 0 -and (Same-File $jpegPath $c.Json.results[0].output) -and -not (Get-Field $r.Tags "Cover Art (back)")) "ID3v2.4：unsynchronisation 的 APIC 還原後與原圖相同，類型 8 未轉換"
+
+# 3. AIFF + ID3v2.3：整個標籤 unsynchronisation、extended header、UTF-16 BOM、TYER、APIC 類型 4
+$body = Join-Bytes ([byte[]](0, 0, 0, 6, 0, 0, 0, 0, 0, 0)) `
+    (Frame23 "TIT2" (Join-Bytes ([byte[]]1) (Utf16Bom "AIFF ÿ 標題") ([byte[]](0, 0)))) `
+    (Frame23 "TYER" (Join-Bytes ([byte[]]0) (Latin1 "1999"))) `
+    (Frame23 "TORY" (Join-Bytes ([byte[]]0) (Latin1 "1980"))) `
+    (Frame23 "APIC" (Join-Bytes ([byte[]]1) (Latin1 "image/png") ([byte[]](0, 4)) (Utf16Bom "back") ([byte[]](0, 0)) $pngBytes))
+$aiff = New-TaggedAudio "ID3v2.3 AIFF.aiff" @("--aiff")
+Add-Chunk $aiff "ID3 " (Id3Tag 3 (Unsync $body) 0xC0)
+$r = Test-Import $aiff "AIFF ID3v2.3"
+Check ((Get-Field $r.Tags "Title").values[0] -eq "AIFF ÿ 標題" -and (Get-Field $r.Tags "Year").values[0] -eq "1999") "AIFF ID3v2.3：unsynchronisation 與 UTF-16 標題、TYER 優先於 TORY"
+$c = Invoke-CliJson tag export-cover $r.Ape --field "Cover Art (back)" -o (Join-Path $importDir "aiff 封底.png")
+Check ($c.Exit -eq 0 -and (Same-File $pngPath $c.Json.results[0].output)) "AIFF ID3v2.3：APIC 類型 4 → Cover Art (back)"
+
+# 4. 只有 LIST INFO（UTF-8）
+function ListInfo([string[]] $pairs) {
+    $items = for ($i = 0; $i -lt $pairs.Count; $i += 2) {
+        $v = Join-Bytes (Utf8 $pairs[$i + 1]) ([byte[]]0)
+        $item = Join-Bytes (Latin1 $pairs[$i]) (Le32 $v.Length) $v
+        if ($v.Length % 2) { $item = Join-Bytes $item ([byte[]]0) }
+        $item
+    }
+    Join-Bytes (Latin1 "INFO") $items
+}
+$list = New-TaggedAudio "只有 LIST INFO.wav"
+Add-Chunk $list "LIST" (ListInfo @("INAM", "LIST 標題", "IART", "日本語アーティスト", "ICRD", "2001", "ISFT", "Test"))
+$r = Test-Import $list "只有 LIST INFO"
+Check ($r.Import.source -eq "riff_info" -and (Get-Field $r.Tags "Title").values[0] -eq "LIST 標題" -and (Get-Field $r.Tags "Artist").values[0] -eq "日本語アーティスト" -and (Get-Field $r.Tags "Year").values[0] -eq "2001") "只有 LIST INFO：INAM／IART／ICRD 轉換，UTF-8 正確"
+Check (@($r.Import.notes | Where-Object { $_ -match "ISFT" }).Count -eq 1) "只有 LIST INFO：報告列出未對應的 ISFT"
+
+# 5. 損毀的 ID3v2（不可信輸入：不得當掉，音訊照常編碼並逐位元組還原）
+# 5a. frame 長度超出範圍 → 整個 ID3v2 不採用，改用 LIST INFO
+$bad = New-TaggedAudio "損毀 frame 長度.wav"
+$frame = Join-Bytes (Latin1 "TIT2") (SyncSafe 0x0FFFFFFF) ([byte[]](0, 0)) ([byte[]]3) (Utf8 "x")
+Add-Chunk $bad "LIST" (ListInfo @("INAM", "備援標題"))
+Add-Chunk $bad "id3 " (Id3Tag 4 $frame)
+$r = Test-Import $bad "損毀：frame 長度超出範圍"
+Check ($r.Import.source -eq "riff_info" -and (Get-Field $r.Tags "Title").values[0] -eq "備援標題" -and @($r.Import.notes | Where-Object { $_ -match "TIT2" }).Count -ge 1) "損毀：frame 長度超出範圍時不採用 ID3v2，改用 LIST INFO 並在報告說明"
+# 5b. tag 大小造假（宣告 64 MB 以上與超出區塊兩種）
+$bad = New-TaggedAudio "損毀 tag 大小.wav"
+Add-Chunk $bad "id3 " (Join-Bytes (Id3Header 3 0 0x0FFFFFFF) (Frame23 "TIT2" (Join-Bytes ([byte[]]0) (Latin1 "x"))))
+$r = Test-Import $bad "損毀：tag 大小超過上限"
+Check ($r.Import.field_count -eq 0 -and $null -eq $r.Import.source -and -not $r.Tags.results[0].tag.has_ape_tag -and @($r.Import.notes).Count -ge 1) "損毀：tag 大小超過上限時不轉換並說明"
+$bad = New-TaggedAudio "損毀 tag 大小 2.wav"
+Add-Chunk $bad "id3 " (Join-Bytes (Id3Header 3 0 5000) (Frame23 "TIT2" (Join-Bytes ([byte[]]0) (Latin1 "x"))))
+$r = Test-Import $bad "損毀：tag 大小超出區塊"
+Check ($r.Import.field_count -eq 0 -and @($r.Import.notes | Where-Object { $_ -match "5000" }).Count -ge 1) "損毀：tag 宣告大小超出區塊時不轉換並說明"
+# 5c. APIC 沒有結尾 NUL → 只略過該 frame，其他 frame 照常轉換
+$bad = New-TaggedAudio "損毀 APIC.wav"
+Add-Chunk $bad "id3 " (Id3Tag 3 (Join-Bytes (Frame23 "TIT2" (Join-Bytes ([byte[]]0) (Latin1 "APIC test"))) (Frame23 "APIC" (Join-Bytes ([byte[]]0) (Latin1 "image/jpeg")))))
+$r = Test-Import $bad "損毀：APIC 沒有結尾 NUL"
+Check ((Get-Field $r.Tags "Title").values[0] -eq "APIC test" -and -not (Get-Field $r.Tags "Cover Art (front)") -and @($r.Import.notes | Where-Object { $_ -match "APIC" }).Count -eq 1) "損毀：APIC 沒有結尾 NUL 時只略過該 frame"
 
 # --- 參數錯誤與其他子命令 ---------------------------------------------------
 Check ((Invoke-Cli encode $std16 --level ultra).Exit -eq 2) "未知壓縮等級回報參數錯誤"

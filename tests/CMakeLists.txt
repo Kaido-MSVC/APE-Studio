@@ -16,6 +16,10 @@ set_target_properties(core_tests PROPERTIES
 set(APE_STUDIO_OFFICIAL_MAC "D:/Program Files/Monkey's Audio x64/MAC.exe"
     CACHE FILEPATH "官方發布版 Monkey's Audio MAC.exe（13.50）")
 
+# 標籤轉換測試用的 EAC 實際檔案（規格 5.5.5）。只讀取並複製到 test-work；找不到時略過該組測試。
+set(APE_STUDIO_EAC_SAMPLE "D:/music/Carmen-Fantasie/02 Légende en sol mineur, op. 17.wav"
+    CACHE FILEPATH "EAC 抓取、含 LIST INFO 與 ID3v2.3 的 WAV（唯讀使用）")
+
 find_program(APE_STUDIO_PWSH NAMES pwsh REQUIRED)
 
 add_test(NAME integration
@@ -24,7 +28,8 @@ add_test(NAME integration
             -BinDir "${APE_STUDIO_BIN_DIR}"
             -RefDir "${CMAKE_BINARY_DIR}/reference"
             -WorkDir "${CMAKE_BINARY_DIR}/test-work"
-            -OfficialMac "${APE_STUDIO_OFFICIAL_MAC}")
+            -OfficialMac "${APE_STUDIO_OFFICIAL_MAC}"
+            -EacSample "${APE_STUDIO_EAC_SAMPLE}")
 # 安全測試若觸發 SDK 的無限迴圈會卡住，設定逾時讓測試失敗而不是無限等待
 set_tests_properties(integration PROPERTIES TIMEOUT 600)
 

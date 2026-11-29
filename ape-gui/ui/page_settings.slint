@@ -145,6 +145,14 @@ export component SettingsPage inherits VerticalLayout {
                             toggled => { Settings.changed(); }
                         }
                     }
+                    SettingRow {
+                        label: @tr("Convert ID3v2 / LIST INFO to APE tags when encoding");
+                        hint: @tr("The original chunks stay inside the APE file either way, so decoding still restores the source byte for byte.");
+                        CheckBox {
+                            checked <=> Settings.import-tags;
+                            toggled => { Settings.changed(); }
+                        }
+                    }
                 }
             }
 

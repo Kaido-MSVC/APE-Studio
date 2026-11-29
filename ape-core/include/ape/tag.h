@@ -93,6 +93,17 @@ struct CueText {
 };
 std::expected<CueText, Error> read_cue_file(const std::filesystem::path& cue, CueEncoding encoding);
 
+// WAV／AIFF 內的中繼資料轉成 APEv2 欄位（規格 5.5.5）：有 ID3v2（`id3 `／`ID3 ` 區塊）時以 ID3v2 為準，
+// 沒有或損毀時才用 WAV 的 LIST INFO。只讀取來源檔，不修改。
+struct ImportedTags {
+    std::string source;  // "id3v2"、"riff_info"；空字串表示沒有可轉換的資料
+    std::vector<TagEdit::Text> text;
+    std::vector<TagEdit::Binary> binary;
+    std::vector<std::string> notes;  // 略過的項目與原因（已翻譯）
+    std::size_t field_count() const { return text.size() + binary.size(); }
+};
+ImportedTags read_import_tags(const std::filesystem::path& audio);
+
 // 把資料寫成檔案（暫存檔＋改名，沿用覆寫政策）
 OpResult write_file(const std::filesystem::path& output, const std::vector<unsigned char>& bytes,
                     OverwritePolicy policy);

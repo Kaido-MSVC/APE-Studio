@@ -101,6 +101,7 @@ struct Options {
     int threads = 1;
     bool json = false;
     bool recursive = false;
+    ape::TagImport tag_import = ape::TagImport::convert;
 };
 
 struct UsageError {
@@ -179,6 +180,10 @@ void print_help(std::string_view topic = {})
     }
     if (spec->has_level)
         say(stdout, "  -l, --level <level>     fast, normal (default), high, extra-high, insane");
+    if (spec->command == Command::encode) {
+        say(stdout, "  --no-import-tags        Do not convert ID3v2 / LIST INFO metadata in the source into APEv2 tags");
+        say(stdout, "                          (the original chunks are kept in the APE file either way)");
+    }
     if (spec->has_mode)
         say(stdout, "  --mode <mode>           full (default, full decode), quick (MD5; old files fall back to full)");
     if (spec->command != Command::info) {
@@ -269,6 +274,8 @@ std::expected<Options, UsageError> parse_options(const CommandSpec& spec, std::s
             if (!level)
                 return std::unexpected(UsageError{trf("Unknown compression level: {}", *value)});
             options.level = *level;
+        } else if (spec.command == Command::encode && name == "--no-import-tags") {
+            options.tag_import = ape::TagImport::skip;
         } else if (spec.has_mode && name == "--mode") {
             auto value = take_text();
             if (!value)
@@ -616,6 +623,15 @@ int run_info(const Options& options)
     return exit_code;
 }
 
+std::string_view tag_source_text(std::string_view source)
+{
+    if (source == "id3v2")
+        return "ID3v2";
+    if (source == "riff_info")
+        return "LIST INFO";
+    return source;
+}
+
 int run_jobs(const CommandSpec& spec, const Options& options)
 {
     std::vector<Task> tasks = expand_inputs(options, spec.command);
@@ -652,7 +668,7 @@ int run_jobs(const CommandSpec& spec, const Options& options)
             }
             switch (spec.command) {
             case Command::encode:
-                task.result = ape::encode_file(task.input, task.output, options.level, options.policy, run);
+                task.result = ape::encode_file(task.input, task.output, options.level, options.policy, run, options.tag_import);
                 break;
             case Command::decode:
                 task.result = ape::decode_file(task.input, task.output, options.policy, run);
@@ -685,6 +701,14 @@ int run_jobs(const CommandSpec& spec, const Options& options)
         if (r.error && r.status != ape::Status::ok)
             line += trf(": {0} (code {1})", r.error->message, r.error->code);
         std::println(r.status == ape::Status::failed || r.status == ape::Status::invalid ? stderr : stdout, "{}", line);
+        if (r.tag_import) {
+            if (r.tag_import->field_count > 0)
+                say(stdout, "      Tags: {0} fields converted from {1}", r.tag_import->field_count, tag_source_text(r.tag_import->source));
+            else
+                say(stdout, "      Tags: no metadata to convert");
+            for (const auto& note : r.tag_import->notes)
+                say(stdout, "      Note: {}", note);
+        }
     };
 
     ape::run_batch(tasks.size(), jobs, g_stop.get_token(), work);
@@ -722,6 +746,22 @@ int run_jobs(const CommandSpec& spec, const Options& options)
             if (spec.command == Command::verify)
                 json.field("mode", task.result.verify_mode_used == ape::VerifyMode::quick ? "quick" : "full");
             write_error(json, task.result.error);
+            if (spec.command == Command::encode) {
+                json.key("tag_import");
+                if (const auto& report = task.result.tag_import) {
+                    json.begin_object().key("source");
+                    if (report->source.empty())
+                        json.null();
+                    else
+                        json.value(std::string_view(report->source));
+                    json.field("field_count", report->field_count).key("notes").begin_array();
+                    for (const auto& note : report->notes)
+                        json.value(std::string_view(note));
+                    json.end_array().end_object();
+                } else {
+                    json.null();
+                }
+            }
             json.field("elapsed_ms", task.elapsed_ms).end_object();
         }
         json.end_array();

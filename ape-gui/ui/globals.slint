@@ -118,6 +118,7 @@ export global Settings {
     in-out property <int> jobs: 0;             // 0 自動
     in-out property <int> threads: 1;
     in-out property <bool> open-output-when-done: true;
+    in-out property <bool> import-tags: true;  // encode 時轉換 ID3v2／LIST INFO
 
     // 狀態（C++ 寫入）
     in property <string> renderer-active;      // 例如 "Skia (D3D12)"

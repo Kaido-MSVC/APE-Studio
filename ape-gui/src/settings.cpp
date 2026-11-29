@@ -93,6 +93,7 @@ AppSettings load_settings(const AppPaths& paths)
     s.jobs = to_int(values, "jobs", s.jobs, 0, 64);
     s.threads = to_int(values, "threads", s.threads, 1, 32);
     s.open_output_when_done = to_bool(values, "open_output_when_done", s.open_output_when_done);
+    s.import_tags = to_bool(values, "import_tags", s.import_tags);
     s.mode = to_int(values, "mode", s.mode, 0, 3);
     s.level = to_int(values, "level", s.level, 0, 4);
     s.verify_mode = to_int(values, "verify_mode", s.verify_mode, 0, 1);
@@ -127,6 +128,7 @@ void save_settings(const AppPaths& paths, const AppSettings& s)
     put_int("jobs", s.jobs);
     put_int("threads", s.threads);
     put_bool("open_output_when_done", s.open_output_when_done);
+    put_bool("import_tags", s.import_tags);
     put_int("mode", s.mode);
     put_int("level", s.level);
     put_int("verify_mode", s.verify_mode);

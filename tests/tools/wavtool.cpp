@@ -7,6 +7,9 @@
 //       比對兩個 WAV 的 fmt 與 PCM 資料，一致回傳 0
 //   wavtool corrupt <file> <offset> <count>
 //       把檔案從 offset 起的 count 個位元組反轉（XOR 0xFF），用於損毀檔測試
+//   wavtool append-chunk <file> <id> <data-file>
+//       在 WAV（RIFF）或 AIFF（FORM）檔尾加上一個區塊（id 為 4 個字元，例如 "id3 "、"LIST"），
+//       並更新檔頭大小；用於標籤轉換測試
 
 #include <algorithm>
 #include <cmath>
@@ -246,6 +249,40 @@ int corrupt(const std::filesystem::path& path, long long offset, int count)
     return file ? 0 : 1;
 }
 
+int append_chunk(const std::filesystem::path& path, std::wstring_view id, const std::filesystem::path& data_path)
+{
+    if (id.size() != 4)
+        return 2;
+    std::ifstream data_in(data_path, std::ios::binary);
+    const std::vector<char> data((std::istreambuf_iterator<char>(data_in)), std::istreambuf_iterator<char>());
+    std::fstream file(path, std::ios::binary | std::ios::in | std::ios::out);
+    if (!file || !std::filesystem::exists(data_path) || data_in.bad())
+        return 1;
+    char header[12];
+    file.read(header, sizeof header);
+    const bool riff = std::memcmp(header, "RIFF", 4) == 0;
+    const bool aiff = std::memcmp(header, "FORM", 4) == 0;
+    if (!riff && !aiff)
+        return 1;
+    auto put32 = [&](std::uint32_t v) {
+        char b[4];
+        for (int i = 0; i < 4; ++i)
+            b[i] = static_cast<char>(riff ? (v >> (8 * i)) & 0xFF : (v >> (8 * (3 - i))) & 0xFF);
+        file.write(b, 4);
+    };
+    file.seekp(0, std::ios::end);
+    for (const wchar_t c : id)
+        file.put(static_cast<char>(c));
+    put32(static_cast<std::uint32_t>(data.size()));
+    file.write(data.data(), static_cast<std::streamsize>(data.size()));
+    if (data.size() & 1)
+        file.put(char{});
+    const auto total = static_cast<std::uint32_t>(file.tellp());
+    file.seekp(4);
+    put32(total - 8);
+    return file ? 0 : 1;
+}
+
 } // namespace
 
 int wmain(int argc, wchar_t** argv)
@@ -284,6 +321,8 @@ int wmain(int argc, wchar_t** argv)
     }
     if (cmd == L"cmp" && argc == 4)
         return compare(argv[2], argv[3]);
+    if (cmd == L"append-chunk" && argc == 5)
+        return append_chunk(argv[2], argv[3], argv[4]);
     if (cmd == L"corrupt" && argc == 5)
         return corrupt(argv[2], std::stoll(argv[3]), std::stoi(argv[4]));
     std::println(stderr, "用法：wavtool gen <out> <seconds> [選項] | cmp <a.wav> <b.wav> | corrupt <file> <offset> <count>");

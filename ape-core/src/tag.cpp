@@ -1,5 +1,6 @@
 #include "ape/tag.h"
 #include "ape/i18n.h"
+#include "internal.h"
 
 // Monkey's Audio SDK
 #include "All.h"
@@ -18,6 +19,7 @@
 #include <format>
 #include <fstream>
 #include <memory>
+#include <span>
 
 namespace fs = std::filesystem;
 
@@ -425,6 +427,11 @@ std::expected<TagWriteResult, Error> write_tags(const fs::path& file, const TagE
 {
     if (auto error = check_tag_target(file))
         return std::unexpected(*std::move(error));
+    return detail::write_tags_unchecked(file, edit);
+}
+
+std::expected<TagWriteResult, Error> detail::write_tags_unchecked(const fs::path& file, const TagEdit& edit)
+{
     for (const auto& item : edit.set_text) {
         if (auto error = validate_field_name(item.name))
             return std::unexpected(*std::move(error));
@@ -538,6 +545,24 @@ std::expected<TagWriteResult, Error> write_tags(const fs::path& file, const TagE
     return result;
 }
 
+std::string detail::detect_image_extension(std::span<const unsigned char> d)
+{
+    auto starts = [&](std::initializer_list<unsigned char> magic, std::size_t offset = 0) {
+        return d.size() >= offset + magic.size() && std::equal(magic.begin(), magic.end(), d.begin() + static_cast<std::ptrdiff_t>(offset));
+    };
+    if (starts({0xFF, 0xD8, 0xFF}))
+        return ".jpg";
+    if (starts({0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A}))
+        return ".png";
+    if (starts({'G', 'I', 'F', '8'}))
+        return ".gif";
+    if (starts({'B', 'M'}))
+        return ".bmp";
+    if (starts({'R', 'I', 'F', 'F'}) && starts({'W', 'E', 'B', 'P'}, 8))
+        return ".webp";
+    return {};
+}
+
 std::expected<std::vector<unsigned char>, Error> make_cover_value(const fs::path& image)
 {
     std::error_code ec;
@@ -552,21 +577,8 @@ std::expected<std::vector<unsigned char>, Error> make_cover_value(const fs::path
 
     // 依檔案內容判斷格式，不信任副檔名
     const auto& d = *data;
-    auto starts = [&](std::initializer_list<unsigned char> magic, std::size_t offset = 0) {
-        return d.size() >= offset + magic.size() && std::equal(magic.begin(), magic.end(), d.begin() + static_cast<std::ptrdiff_t>(offset));
-    };
-    std::string extension;
-    if (starts({0xFF, 0xD8, 0xFF}))
-        extension = ".jpg";
-    else if (starts({0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A}))
-        extension = ".png";
-    else if (starts({'G', 'I', 'F', '8'}))
-        extension = ".gif";
-    else if (starts({'B', 'M'}))
-        extension = ".bmp";
-    else if (starts({'R', 'I', 'F', 'F'}) && starts({'W', 'E', 'B', 'P'}, 8))
-        extension = ".webp";
-    else
+    const std::string extension = detail::detect_image_extension(d);
+    if (extension.empty())
         return std::unexpected(make_error(errc::invalid_image, std::string(tr("Only JPEG, PNG, GIF, BMP and WebP are supported"))));
 
     std::vector<unsigned char> value(extension.begin(), extension.end());
@@ -630,8 +642,17 @@ std::expected<CueText, Error> read_cue_file(const fs::path& cue, CueEncoding enc
                                 : std::optional<std::vector<unsigned char>>(std::in_place);
     if (!bytes)
         return std::unexpected(make_error(APE_ERROR_IO_READ, path_to_utf8(cue)));
-    std::string_view raw(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+    const std::string_view raw(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+    auto decoded = detail::decode_text(raw, encoding);
+    if (!decoded.utf8)
+        return std::unexpected(make_error(errc::cue_decode, decoded.encoding));
+    if (decoded.utf8->find('\0') != std::string::npos)
+        return std::unexpected(make_error(errc::cue_decode, std::string(tr("The content contains NUL characters"))));
+    return CueText{*std::move(decoded.utf8), std::move(decoded.encoding)};
+}
 
+detail::DecodedText detail::decode_text(std::string_view raw, CueEncoding encoding)
+{
     auto decode = [](std::string_view text, unsigned codepage) -> std::optional<std::wstring> {
         if (text.empty())
             return std::wstring();
@@ -648,7 +669,7 @@ std::expected<CueText, Error> read_cue_file(const fs::path& cue, CueEncoding enc
         return wide;
     };
 
-    CueText result;
+    DecodedText result;
     std::optional<std::wstring> wide;
     const bool utf8_bom = raw.starts_with("\xEF\xBB\xBF");
     if (encoding.kind == CueEncoding::Kind::automatic && raw.size() >= 2 &&
@@ -673,11 +694,8 @@ std::expected<CueText, Error> read_cue_file(const fs::path& cue, CueEncoding enc
         result.encoding = encoding.kind == CueEncoding::Kind::codepage ? std::format("cp{}", codepage)
                                                                        : std::format("ansi(cp{})", codepage);
     }
-    if (!wide)
-        return std::unexpected(make_error(errc::cue_decode, result.encoding));
-    if (wide->find(L'\0') != std::wstring::npos)
-        return std::unexpected(make_error(errc::cue_decode, std::string(tr("The content contains NUL characters"))));
-    result.utf8 = to_utf8(*wide);
+    if (wide)
+        result.utf8 = to_utf8(*wide);
     return result;
 }
 

@@ -39,12 +39,13 @@ ctest --output-on-failure
 - 需要 PowerShell 7（`pwsh`）。測試資料由 `wavtool` 產生，輸出在 `out\build\release\test-work\`。
 - 交叉驗證使用官方發布版 Monkey's Audio 13.50 的 `MAC.exe`，預設路徑 `D:\Program Files\Monkey's Audio x64\MAC.exe`，可用 CMake 快取變數 `APE_STUDIO_OFFICIAL_MAC` 變更。測試會先確認版本為 13.50 且數位簽章有效；不符或找不到時，改用 SDK 原始碼編出的 `MAC.exe`（備援），並在結果中註明。
 - 測試只讀取官方安裝資料夾，不在其中寫入任何檔案。
+- 標籤轉換（ID3v2／LIST INFO → APEv2）另用一個 EAC 抓取的實際 WAV 測試，路徑由 CMake 快取變數 `APE_STUDIO_EAC_SAMPLE` 指定。測試只讀取並複製該檔案，找不到時略過這組測試並註明。
 
 CTest 共有三組：
 
 | 名稱 | 內容 |
 |---|---|
-| `integration` | CLI 主要流程、官方 MAC.exe 交叉驗證、標籤、安全測試、多語系 |
+| `integration` | CLI 主要流程、官方 MAC.exe 交叉驗證、標籤、encode 的標籤轉換（含損毀的 ID3v2）、安全測試、多語系 |
 | `gui` | GUI 與 CLI 輸出逐位元組一致、渲染器備援（預檢失敗、啟動中途失敗、重新嘗試 Skia、版本變更）。需要互動式桌面，會短暫開啟 GUI 視窗 |
 | `translations` | GUI 與 CLI 用到的每個原文都有繁體中文與日文翻譯 |
 

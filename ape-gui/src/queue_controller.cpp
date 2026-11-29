@@ -69,7 +69,22 @@ struct Options {
     fs::path output_folder;
     int threads = 1;
     int jobs = 1;
+    ape::TagImport tag_import = ape::TagImport::convert;
 };
+
+// 完成的項目：輸出檔，encode 另附標籤轉換摘要（略過的細節由 CLI 的報告提供）
+std::string output_detail(const ape::OpResult& r)
+{
+    std::string text = ape::path_to_utf8(r.output);
+    if (!r.tag_import || r.tag_import->field_count == 0)
+        return text;
+    const std::string_view source = r.tag_import->source == "id3v2" ? "ID3v2" : "LIST INFO";
+    text += r.tag_import->notes.empty()
+                ? trf("  ·  {0} tag fields from {1}", r.tag_import->field_count, source)
+                : trf("  ·  {0} tag fields from {1}, {2} items skipped", r.tag_import->field_count, source,
+                           r.tag_import->notes.size());
+    return text;
+}
 
 // 輸出檔名規則與 CLI 相同；同資料夾的 convert 加上等級名稱，避免與來源同名
 std::expected<fs::path, ape::Error> output_for(const fs::path& input, const fs::path& root, const Options& o)
@@ -366,6 +381,7 @@ void QueueController::start()
     run->options.custom_output = s.custom_output;
     run->options.output_folder = s.output_folder;
     run->options.threads = s.threads;
+    run->options.tag_import = s.import_tags ? ape::TagImport::convert : ape::TagImport::skip;
     run->options.jobs = ape::plan_parallel_jobs(s.jobs, s.threads, ape::logical_processor_count());
 
     std::vector<std::pair<fs::path, fs::path>> inputs;  // 路徑與根資料夾的快照
@@ -399,7 +415,7 @@ void QueueController::start()
             } else if (auto output = output_for(input, root, o); !output) {
                 result = {ape::Status::failed, {}, output.error(), {}};
             } else if (o.mode == 0) {
-                result = ape::encode_file(input, *output, o.level, o.policy, options);
+                result = ape::encode_file(input, *output, o.level, o.policy, options, o.tag_import);
             } else if (o.mode == 1) {
                 result = ape::decode_file(input, *output, o.policy, options);
             } else {
@@ -475,7 +491,7 @@ void QueueController::finish(std::shared_ptr<Run> run)
             entry.detail = r.verify_mode_used == ape::VerifyMode::quick ? tr("Quick verification passed")
                                                                          : tr("Full verification passed");
         else if (r.status == ape::Status::ok)
-            entry.detail = ape::path_to_utf8(r.output);
+            entry.detail = output_detail(r);
         else
             entry.detail = r.error ? r.error->message : "";
         if (r.status == ape::Status::ok && run->options.mode != 3) {

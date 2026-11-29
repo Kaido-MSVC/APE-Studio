@@ -50,6 +50,7 @@ ape-studio-cli <子命令> [選項] <輸入...>
 | `-o`, `--output <路徑>` | encode、decode、convert | 只有一個輸入檔時可指定輸出檔名；其他情況視為輸出資料夾（不存在時自動建立）。路徑以 `\` 結尾也視為資料夾。省略時輸出到輸入檔旁。`convert` 必須指定。 |
 | `--overwrite <政策>` | encode、decode、convert | `fail`（預設，輸出檔已存在就失敗）、`overwrite`、`skip`、`rename`（改名為「檔名 (1).ext」） |
 | `-l`, `--level <等級>` | encode、convert | `fast`、`normal`（預設）、`high`、`extra-high`、`insane` |
+| `--no-import-tags` | encode | 不把來源檔的 ID3v2／LIST INFO 轉成 APEv2 標籤（預設會轉換，見「encode 的標籤轉換」） |
 | `--mode <模式>` | verify | `full`（預設，完整解碼）、`quick`（比對檔案內的 MD5；3.98 以前的舊檔與 APL 會自動改用 full） |
 | `-j`, `--jobs <數量>` | 除 info 外 | 同時處理的檔案數，預設自動 |
 | `-t`, `--threads <數量>` | 除 info 外 | 每個檔案使用的 SDK 執行緒數，預設 1，上限 32 |
@@ -99,7 +100,23 @@ ape-studio-cli tag <動作> [選項] <APE 或 APL 檔...>
 - 標籤直接寫入原檔，音訊資料不變。寫入前會檢查唯讀屬性（`file_read_only`）與檔案是否被其他程式開啟（`file_in_use`）。
 - **預設移除 ID3v1**：原檔有 ID3v1 時，其欄位會併入 APEv2，ID3v1 本身被移除，輸出會明確提示（JSON 的 `id3v1_removed` 為 `true`）。加 `--keep-id3v1` 則原樣保留在檔尾。
 - 標籤結構損毀時，`show` 回報 `corrupt`；`set` 拒絕寫入（`corrupt_tag`），可先用 `clear` 清除。標籤宣告的大小超出檔案或與音訊資料重疊時，所有寫入、decode、convert 都拒絕處理（`tag_overlaps_audio`），verify 判定為損毀。**標籤損毀時拒絕處理，救援模式列入後續版本。** 原因與 SDK 問題見 [`sdk-issues.md`](sdk-issues.md)。
-- `convert` 會原樣保留 APE 標籤與 ID3v1；`encode` 不產生 APE 標籤；`decode` 不把 APE 標籤寫入輸出檔。
+- `convert` 會原樣保留 APE 標籤與 ID3v1；`decode` 不把 APE 標籤寫入輸出檔；`encode` 的標籤見下一節。
+
+### encode 的標籤轉換
+
+`encode` 預設把來源 WAV（含 RF64）／AIFF 內的中繼資料轉成 APEv2 標籤（規格 5.5.5），加 `--no-import-tags` 關閉。無論是否轉換，來源檔的所有區塊（`LIST`、`id3 ` 等）都照樣存在 APE 內，`decode` 仍逐位元組還原。
+
+- 有 ID3v2（`id3 `／`ID3 ` 區塊，v2.3／v2.4）時以 ID3v2 為準；沒有、損毀或沒有可轉換的欄位時才用 WAV 的 LIST INFO。
+- ID3v2 對應：`TIT2`→Title、`TPE1`→Artist、`TPE2`→Album Artist、`TALB`→Album、`TRCK`→Track、`TDRC`／`TYER`／`TORY`→Year（依此順序取第一個）、`TCON`→Genre、`TPUB`→Publisher、`TSRC`→ISRC、`COMM`（沒有說明的）→Comment、`TXXX`→同名自訂欄位、`APIC` 類型 3→Cover Art (front)、類型 4→Cover Art (back)。
+- LIST INFO 對應：`INAM`→Title、`IART`→Artist、`IPRD`→Album、`ITRK`／`IPRT`→Track、`ICRD`→Year、`IGNR`→Genre、`ICMT`→Comment、`ICOP`→Copyright。編碼依 CUE 的規則判斷（有效 UTF-8 視為 UTF-8，否則用系統 ANSI 字碼頁）。
+- 略過的項目（其他 APIC 類型、有說明的 COMM、沒有對應的 frame、損毀的 frame 等）列在報告中：文字輸出為「注意：」行，JSON 為 `tag_import.notes`。中繼資料損毀不影響音訊編碼。
+- W64、SND、CAF 不轉換。
+
+```json
+"tag_import": { "source": "id3v2", "field_count": 18, "notes": ["沒有對應 APEv2 欄位的 ID3v2 frame 未轉換：UFID, TSOP, TSO2"] }
+```
+
+`source` 為 `id3v2` 或 `riff_info`，沒有轉換任何欄位時為 `null`；加 `--no-import-tags` 或 encode 未成功時，`tag_import` 本身為 `null`。
 
 `tag set`／`clear` 的 JSON 結果：
 
@@ -166,6 +183,7 @@ ape-studio-cli tag show "01.ape" --json
 
 - `status`：`ok`、`skipped`、`failed`、`invalid`（驗證未通過）、`cancelled`。
 - `error`：`{ "code": 數字, "id": "穩定識別字", "message": "說明" }`。腳本請以 `id` 判斷，`message` 文字可能調整。
+- `tag_import` 只在 encode 出現（見「encode 的標籤轉換」）。
 - `level` 只在 encode、convert 出現；`output` 不在 verify 出現；`mode`（實際使用的 `quick`／`full`）只在 verify 出現。
 - `skipped` 時 `error` 說明略過原因（例如 `output_exists`、`already_target_format`）。
 
@@ -247,8 +265,11 @@ ape-studio-cli tag show "01.ape" --json
 ## 範例
 
 ```bat
-rem 單檔編碼（Normal）
+rem 單檔編碼（Normal），來源的 ID3v2／LIST INFO 轉成 APEv2 標籤
 ape-studio-cli encode "專輯\01.wav"
+
+rem 編碼但不轉換標籤
+ape-studio-cli encode "專輯\01.wav" --no-import-tags
 
 rem 整個資料夾（含子資料夾）以 Extra High 編碼到另一個資料夾，保留資料夾結構
 ape-studio-cli encode "D:\CD 備份" -r -o "D:\APE" --level extra-high

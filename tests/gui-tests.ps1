@@ -122,6 +122,26 @@ Check ($same -and $statuses["損毀.ape"] -eq "invalid") "verify：GUI 與 CLI �
 $r = Invoke-Gui (@("--self-test-batch", "encode", "--level", "high", "--output-dir", $guiEnc) + $inputs) $data
 Check (@($r.Report.queue | Where-Object error_id -eq "output_exists").Count -eq $inputs.Count) "GUI 預設不覆寫既有輸出檔（output_exists）"
 
+# 標籤轉換設定（規格 5.5.5）：預設轉換；設定頁關閉後與 CLI --no-import-tags 相同
+$tagged = Join-Path $work "含 LIST INFO.wav"
+& $wavtool gen $tagged 3
+$listInfo = Join-Path $work "list.bin"
+$name = [Text.Encoding]::UTF8.GetBytes("GUI 標題") + [byte[]]0
+[IO.File]::WriteAllBytes($listInfo, [byte[]]([Text.Encoding]::ASCII.GetBytes("INFOINAM") + [BitConverter]::GetBytes([uint32]$name.Length) + $name + $(if ($name.Length % 2) { [byte[]]0 } else { @() })))
+& $wavtool append-chunk $tagged "LIST" $listInfo
+foreach ($case in @(@("轉換", "1", @()), @("不轉換", "0", @("--no-import-tags")))) {
+    $d = New-DataDir "import-$($case[1])"
+    Set-Content -LiteralPath (Join-Path $d "settings.ini") -Value "import_tags=$($case[1])" -Encoding utf8NoBOM
+    $guiOut = Join-Path $work "GUI 標籤$($case[0])"; $cliOut = Join-Path $work "CLI 標籤$($case[0])"
+    $r = Invoke-Gui @("--self-test-batch", "encode", "--output-dir", $guiOut, $tagged) $d
+    & $cli encode $tagged -o "$cliOut\" @($case[2]) --lang en *> $null
+    $name = "含 LIST INFO.ape"
+    Check ($r.Exit -eq 0 -and (Same-File (Join-Path $guiOut $name) (Join-Path $cliOut $name))) "標籤$($case[0])：GUI 與 CLI 輸出逐位元組相同"
+}
+$withTags = (Get-Item -LiteralPath (Join-Path $work "GUI 標籤轉換\含 LIST INFO.ape")).Length
+$withoutTags = (Get-Item -LiteralPath (Join-Path $work "GUI 標籤不轉換\含 LIST INFO.ape")).Length
+Check ($withTags -gt $withoutTags) "設定關閉標籤轉換時，GUI 輸出不含 APE 標籤"
+
 # --- 2. 渲染器備援 -----------------------------------------------------------
 $rd = New-DataDir "renderer"
 $r = Invoke-Gui @() $rd

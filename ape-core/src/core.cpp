@@ -1,6 +1,7 @@
 #include "ape/core.h"
 #include "ape/i18n.h"
 #include "ape/tag.h"
+#include "internal.h"
 
 // Monkey's Audio SDK
 #include "All.h"
@@ -223,17 +224,25 @@ OpResult commit(const fs::path& temp, const fs::path& final_path, OverwritePolic
     return failure(errc::output_exists, final_path, path_to_utf8(final_path));
 }
 
-// 共用流程：檢查 → 寫入暫存檔 → 改名
-template <typename Fn>
+// 共用流程：檢查 → 寫入暫存檔 →（後處理）→ 改名
+template <typename Fn, typename Post>
 OpResult write_with_temp(const fs::path& input, const fs::path& output, OverwritePolicy policy,
-                         const RunOptions& options, Fn&& run_sdk)
+                         const RunOptions& options, Fn&& run_sdk, Post&& post)
 {
     if (auto early = precheck(input, output, policy, options))
         return *std::move(early);
 
     const fs::path temp = temp_path_for(output);
     ProgressBridge bridge(options);
-    const int code = run_sdk(temp, bridge.info());
+    int code = run_sdk(temp, bridge.info());
+    if (code == APE_ERROR_SUCCESS) {
+        if (options.stop.stop_requested()) {
+            code = APE_ERROR_USER_STOPPED_PROCESSING;
+        } else if (auto error = post(temp)) {
+            remove_quietly(temp);
+            return OpResult{Status::failed, output, *std::move(error), {}};
+        }
+    }
     if (code != APE_ERROR_SUCCESS) {
         remove_quietly(temp);
         if (code == APE_ERROR_SKIPPED) {
@@ -246,6 +255,14 @@ OpResult write_with_temp(const fs::path& input, const fs::path& output, Overwrit
         return failure(code, output);
     }
     return commit(temp, output, policy);
+}
+
+template <typename Fn>
+OpResult write_with_temp(const fs::path& input, const fs::path& output, OverwritePolicy policy,
+                         const RunOptions& options, Fn&& run_sdk)
+{
+    return write_with_temp(input, output, policy, options, std::forward<Fn>(run_sdk),
+                           [](const fs::path&) { return std::optional<Error>(); });
 }
 
 } // namespace
@@ -371,14 +388,37 @@ std::expected<FileInfo, Error> read_info(const fs::path& ape_file)
 }
 
 OpResult encode_file(const fs::path& input, const fs::path& output, CompressionLevel level,
-                     OverwritePolicy policy, const RunOptions& options)
+                     OverwritePolicy policy, const RunOptions& options, TagImport tag_import)
 {
-    return write_with_temp(input, output, policy, options,
-                           [&](const fs::path& temp, APE::CAPEProgressCallbackInfo* progress) {
-                               return CompressFileW2(input.c_str(), temp.c_str(),
-                                                     std::to_underlying(level), progress,
-                                                     clamp_threads(options.threads));
-                           });
+    // 先讀來源的中繼資料（只讀取，與編碼無關）；APE 標籤在 SDK 寫完暫存檔、改名之前附加
+    std::optional<ImportedTags> imported;
+    std::error_code ec;
+    if (tag_import == TagImport::convert && fs::is_regular_file(input, ec))
+        imported = read_import_tags(input);
+
+    auto attach_tags = [&](const fs::path& temp) -> std::optional<Error> {
+        if (!imported || imported->field_count() == 0)
+            return std::nullopt;
+        TagEdit edit;
+        edit.set_text = imported->text;
+        edit.set_binary = imported->binary;
+        if (auto written = detail::write_tags_unchecked(temp, edit); !written)
+            return make_error(errc::tag_write, written.error().message);
+        return std::nullopt;
+    };
+
+    OpResult result = write_with_temp(input, output, policy, options,
+                                      [&](const fs::path& temp, APE::CAPEProgressCallbackInfo* progress) {
+                                          return CompressFileW2(input.c_str(), temp.c_str(),
+                                                                std::to_underlying(level), progress,
+                                                                clamp_threads(options.threads));
+                                      },
+                                      attach_tags);
+    if (imported && result.status == Status::ok) {
+        result.tag_import = TagImportReport{imported->source, static_cast<int>(imported->field_count()),
+                                            std::move(imported->notes)};
+    }
+    return result;
 }
 
 // 交給 SDK 解碼或轉檔前的檢查：APL 安全檢查（5.5.3）與標籤範圍（5.5.2）

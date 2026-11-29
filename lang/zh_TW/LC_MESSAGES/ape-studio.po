@@ -1070,3 +1070,147 @@ msgstr "{} kbps"
 
 msgid "{} must be written as name=value"
 msgstr "{} 的格式應為 名稱=值"
+
+msgid "                          (the original chunks are kept in the APE file either way)"
+msgstr "                          （無論是否轉換，原始區塊都會保留在 APE 檔內）"
+
+msgid "      Note: {}"
+msgstr "      注意：{}"
+
+msgid "      Tags: no metadata to convert"
+msgstr "      標籤：沒有可轉換的中繼資料"
+
+msgid "      Tags: {0} fields converted from {1}"
+msgstr "      標籤：已從 {1} 轉換 {0} 個欄位"
+
+msgid "  --no-import-tags        Do not convert ID3v2 / LIST INFO metadata in the source into APEv2 tags"
+msgstr "  --no-import-tags        不把來源檔的 ID3v2／LIST INFO 中繼資料轉成 APEv2 標籤"
+
+msgid "  ·  {0} tag fields from {1}"
+msgstr "  ·  已從 {1} 轉換 {0} 個標籤欄位"
+
+msgid "  ·  {0} tag fields from {1}, {2} items skipped"
+msgstr "  ·  已從 {1} 轉換 {0} 個標籤欄位，略過 {2} 項"
+
+msgid "APIC picture type {0} (\"{1}\", {2} bytes) was skipped; only type 3 (front cover) and 4 (back cover) are converted"
+msgstr "已略過 APIC 圖片類型 {0}（「{1}」，{2} 位元組）；只轉換類型 3（封面）與 4（封底）"
+
+msgid "APIC picture type {0} has an unsupported format (MIME \"{1}\") and was skipped"
+msgstr "APIC 圖片類型 {0} 的格式不支援（MIME「{1}」），已略過"
+
+msgid "An APIC picture that only links to an external file was skipped"
+msgstr "已略過只連結到外部檔案的 APIC 圖片"
+
+msgid "An additional APIC picture of type {} was skipped; only the first one is converted"
+msgstr "已略過另一張類型 {} 的 APIC 圖片；只轉換第一張"
+
+msgid "COMM with description \"{}\" was not converted (only comments without a description become Comment)"
+msgstr "說明為「{}」的 COMM 未轉換（只有沒有說明的註解會轉成 Comment）"
+
+msgid "Convert ID3v2 / LIST INFO to APE tags when encoding"
+msgstr "編碼時把 ID3v2／LIST INFO 轉成 APE 標籤"
+
+msgid "ID3v2 frame APIC contains no image data and was skipped"
+msgstr "ID3v2 frame APIC 沒有圖片資料，已略過"
+
+msgid "ID3v2 frame APIC has no terminator after the MIME type and was skipped"
+msgstr "ID3v2 frame APIC 的 MIME 類型沒有結尾 NUL，已略過"
+
+msgid "ID3v2 frame APIC has no terminator after the description and was skipped"
+msgstr "ID3v2 frame APIC 的說明沒有結尾 NUL，已略過"
+
+msgid "ID3v2 frame COMM has no terminator after the description and was skipped"
+msgstr "ID3v2 frame COMM 的說明沒有結尾 NUL，已略過"
+
+msgid "ID3v2 frame COMM is too short and was skipped"
+msgstr "ID3v2 frame COMM 長度不足，已略過"
+
+msgid "ID3v2 frame TXXX has no terminator after the description and was skipped"
+msgstr "ID3v2 frame TXXX 的說明沒有結尾 NUL，已略過"
+
+msgid "ID3v2 frame {0} declares {1} bytes but only {2} bytes remain in the tag"
+msgstr "ID3v2 frame {0} 宣告 {1} 位元組，但標籤內只剩 {2} 位元組"
+
+msgid "ID3v2 frame {0} is larger than {1} bytes and was skipped"
+msgstr "ID3v2 frame {0} 超過 {1} 位元組，已略過"
+
+msgid "ID3v2 frame {0} uses an unknown text encoding ({1}) and was skipped"
+msgstr "ID3v2 frame {0} 使用未知的文字編碼（{1}），已略過"
+
+msgid "ID3v2 frame {} is compressed or encrypted and was skipped"
+msgstr "ID3v2 frame {} 經過壓縮或加密，已略過"
+
+msgid "ID3v2 frame {} is empty and was skipped"
+msgstr "ID3v2 frame {} 沒有內容，已略過"
+
+msgid "ID3v2 frame {} is truncated and was skipped"
+msgstr "ID3v2 frame {} 資料不完整，已略過"
+
+msgid "ID3v2 frames without an APEv2 mapping were not converted: {}"
+msgstr "沒有對應 APEv2 欄位的 ID3v2 frame 未轉換：{}"
+
+msgid "ID3v2.2 is not supported"
+msgstr "不支援 ID3v2.2"
+
+msgid "LIST INFO item {} extends past the chunk; the remaining items were ignored"
+msgstr "LIST INFO 項目 {} 超出區塊範圍，之後的項目已忽略"
+
+msgid "LIST INFO items without an APEv2 mapping were not converted: {}"
+msgstr "沒有對應 APEv2 欄位的 LIST INFO 項目未轉換：{}"
+
+msgid "LIST INFO text was read as {}"
+msgstr "LIST INFO 文字以 {} 解讀"
+
+msgid "LIST INFO was not used because the file has an ID3v2 tag"
+msgstr "檔案有 ID3v2 標籤，未使用 LIST INFO"
+
+msgid "No ID3v2 header"
+msgstr "沒有 ID3v2 標頭"
+
+msgid "TXXX \"{0}\" was skipped: {1}"
+msgstr "已略過 TXXX「{0}」：{1}"
+
+msgid "TXXX \"{}\" was skipped because the same field already comes from a standard frame"
+msgstr "已略過 TXXX「{}」，因為同名欄位已由標準 frame 轉換"
+
+msgid "The ID3v2 chunk could not be read"
+msgstr "無法讀取 ID3v2 區塊"
+
+msgid "The ID3v2 chunk is larger than {} bytes and was not converted"
+msgstr "ID3v2 區塊超過 {} 位元組，未轉換"
+
+msgid "The ID3v2 extended header is larger than the tag"
+msgstr "ID3v2 延伸標頭大於整個標籤"
+
+msgid "The ID3v2 extended header is truncated"
+msgstr "ID3v2 延伸標頭不完整"
+
+msgid "The ID3v2 extended header size is invalid"
+msgstr "ID3v2 延伸標頭的大小無效"
+
+msgid "The ID3v2 tag declares {0} bytes but only {1} bytes are available"
+msgstr "ID3v2 標籤宣告 {0} 位元組，但實際只有 {1} 位元組"
+
+msgid "The ID3v2 tag declares {0} bytes; the limit is {1} bytes"
+msgstr "ID3v2 標籤宣告 {0} 位元組，上限為 {1} 位元組"
+
+msgid "The ID3v2 tag is damaged and was not converted: {}"
+msgstr "ID3v2 標籤損毀，未轉換：{}"
+
+msgid "The ID3v2 tag size is not a valid syncsafe integer"
+msgstr "ID3v2 標籤大小不是有效的 syncsafe 整數"
+
+msgid "The LIST INFO chunk is larger than {} bytes and was not converted"
+msgstr "LIST INFO 區塊超過 {} 位元組，未轉換"
+
+msgid "The original chunks stay inside the APE file either way, so decoding still restores the source byte for byte."
+msgstr "無論是否轉換，原始區塊都會保留在 APE 檔內，解碼時仍會逐位元組還原來源檔。"
+
+msgid "The {0} chunk declares {1} bytes, which extends past the end of the file; it was not converted"
+msgstr "{0} 區塊宣告 {1} 位元組，超出檔案結尾，未轉換"
+
+msgid "Unrecognised data after the ID3v2 frames was ignored"
+msgstr "已忽略 ID3v2 frame 之後無法辨識的資料"
+
+msgid "Unsupported ID3v2 version 2.{0}.{1}"
+msgstr "不支援的 ID3v2 版本 2.{0}.{1}"

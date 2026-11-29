@@ -101,6 +101,8 @@ GUI 與 CLI 必須保持核心功能一致，不得分別實作編解碼邏輯�
 
 支援官方 SDK 可處理的音訊容器、取樣率、位元深度、浮點 PCM 及聲道配置。
 
+WAV／AIFF 內的 ID3v2 與 LIST INFO 預設轉成 APEv2 標籤（5.5.5）。
+
 ### 5.2 APE 解碼
 
 - APE 無損解碼。
@@ -150,12 +152,12 @@ GUI 與 CLI 必須保持核心功能一致，不得分別實作編解碼邏輯�
 | CUE | 以 `Cuesheet` 文字欄位讀寫（foobar2000／EAC 慣例，SDK 無專屬支援）；可匯入、匯出 `.cue` 檔；不解析 CUE 內容 | 一般文字欄位 |
 | APL | 只做讀取（解碼、驗證、資訊、標籤），交給 SDK 前先經 ape-core 安全檢查（見 5.5.3） | MACLib `CAPELink` |
 | 由 CUE 產生 APL | **延到 0.2.0**（MACLib 不提供，官方實作在 MFC GUI 的 `APLHelper`，需自行實作；0.2.0 以 UTF-8 寫入 `Image File=`） | — |
-| WAV／AIFF 內 ID3v2 轉 APE 標籤 | 不在 0.1.0 範圍（SDK 實作在 MFC GUI 的 `CID3v2Tag`） | — |
+| WAV／AIFF 內 ID3v2、LIST INFO 轉 APE 標籤 | **0.1.0 實作**（第五次修訂拉回）：ape-core 自行實作 ID3v2.3／2.4 解析器，見 5.5.5 | MACLib 不提供；官方實作在 MFC GUI 的 `CID3v2Tag`，**不移植** |
 
-轉檔時標籤的處理（SDK 行為）：
+轉檔時標籤的處理：
 
-- APE → APE（convert）：APE 標籤與 ID3v1 原樣保留。
-- WAV → APE（encode）：不產生 APE 標籤；WAV 內的 `LIST`、`id3 ` 等區塊存在 APE 內，解碼時逐位元組還原。
+- APE → APE（convert）：APE 標籤與 ID3v1 原樣保留（SDK 行為）。
+- WAV／AIFF → APE（encode）：預設把 ID3v2（沒有時用 LIST INFO）轉成 APEv2 標籤附加在檔尾（5.5.5），`--no-import-tags` 與 GUI 設定可關閉。WAV 內的 `LIST`、`id3 ` 等區塊照樣存在 APE 內，解碼時逐位元組還原。
 - APE → WAV（decode）：APE 標籤不寫入 WAV。
 
 #### 5.5.2 標籤寫入規則
@@ -183,6 +185,42 @@ SDK 13.50 的 `CAPELink::ParseData` 把 `Image File=` 一行複製到 `char[MAX_
 
 - 匯入：有 UTF-8 BOM 或內容是有效 UTF-8 時視為 UTF-8；有 UTF-16 BOM 時依 BOM 解讀；其他情況使用系統 ANSI 字碼頁。可用 `--cue-encoding utf8|ansi|<字碼頁編號>` 手動指定。存入 `Cuesheet` 欄位時一律轉成 UTF-8（APEv2 規定）。
 - 匯出：一律 UTF-8（含 BOM）。
+
+#### 5.5.5 encode 時的標籤轉換（ID3v2、LIST INFO → APEv2）
+
+驗收時發現：EAC 等程式抓出的 WAV 把中繼資料放在 `data` 之後的 `LIST INFO` 與 `id3 ` 區塊，SDK 編碼時只把這些區塊原樣存進 APE，不產生 APE 標籤，標籤頁與播放器都看不到。因此 0.1.0 加入轉換：
+
+- **來源與優先順序**：掃描 RIFF／RF64（little-endian）與 AIFF／AIFC（big-endian）的區塊。有 ID3v2（`id3 ` 或 `ID3 ` 區塊）時以 ID3v2 為準；沒有 ID3v2、ID3v2 損毀或沒有可轉換的欄位時，才用 WAV 的 `LIST INFO`。W64、SND、CAF 不轉換。
+- **ID3v2 解析器**：ape-core 自行實作（`id3v2.cpp`），不使用 SDK，也不移植官方 MFC 程式碼。支援 v2.3 與 v2.4；四種文字編碼（ISO-8859-1、有 BOM 的 UTF-16、UTF-16BE、UTF-8）；以 NUL 分隔的多值欄位；unsynchronisation（v2.3 為整個標籤、v2.4 為每個 frame 或標頭旗標）；extended header（只略過，不使用其內容）；v2.4 的 grouping 與 data length indicator。不支援 v2.2、壓縮或加密的 frame（略過並說明）。v2.4 frame 大小的最高位元為 1 時依一般整數解讀（相容舊版 iTunes）。
+- **對應規則**：
+
+  | ID3v2 | APEv2 |
+  |---|---|
+  | `TIT2` | Title |
+  | `TPE1` | Artist |
+  | `TPE2` | Album Artist |
+  | `TALB` | Album |
+  | `TRCK` | Track |
+  | `TDRC`／`TYER`／`TORY` | Year（依此順序取第一個存在的） |
+  | `TCON` | Genre（`(13)`、`13` 轉成 ID3v1 genre 名稱，`(RX)`→Remix、`(CR)`→Cover） |
+  | `TPUB` | Publisher |
+  | `TSRC` | ISRC |
+  | `COMM` | Comment（只轉沒有說明的 COMM；有說明的多半是程式自用資料，例如 `iTunNORM`，略過並說明） |
+  | `TXXX` | 與說明同名的自訂欄位（名稱不符合 APEv2 規則，或與上列標準欄位同名時略過並說明） |
+  | `APIC` 類型 3 | Cover Art (front) |
+  | `APIC` 類型 4 | Cover Art (back) |
+
+  其他 APIC 類型、同類型的第二張圖、只連結外部檔案的 APIC、無法辨識格式的圖片都略過並在報告中說明；圖片格式依內容判斷，判斷不出時才用 MIME。其他沒有對應的 frame 列出 ID 供參考。同名 frame 重複時合併為多值。
+- **LIST INFO**：`INAM`→Title、`IART`→Artist、`IPRD`→Album、`ITRK`／`IPRT`→Track、`ICRD`→Year、`IGNR`→Genre、`ICMT`→Comment、`ICOP`→Copyright。整個區塊一起依 5.5.4 的規則判斷編碼（有效 UTF-8 視為 UTF-8，否則系統 ANSI 字碼頁），報告中說明實際使用的編碼。已經在寫入時損壞的字元（例如 EAC 以 ANSI 寫入的 `é`、`‐` 變成 `?`）無法還原，這也是以 ID3v2 為準的原因。
+- **開關**：encode 預設轉換；CLI `--no-import-tags`、GUI 設定頁「編碼時把 ID3v2／LIST INFO 轉成 APE 標籤」可關閉。WAV 內原本的區塊不論是否轉換都照樣保留，解碼後逐位元組還原。
+- **寫入時機**：SDK 把音訊寫完暫存檔後、改名為正式檔名之前附加 APEv2 標籤；寫入失敗時整個 encode 失敗（`tag_write`），不留下半成品。來源檔只讀取。
+- **安全（不可信輸入）**：
+  - 所有長度都先與實際可用的範圍比對再讀取：RIFF／AIFF 區塊大小不得超出檔案（RF64 依 `ds64` 取得 `data` 大小）；ID3v2 標頭宣告的大小不得超出區塊；frame 大小不得超出標籤；extended header 不得超出標籤。
+  - 上限：整個 ID3v2 標籤 64 MB、單一 frame 16 MB、LIST INFO 1 MB、最多掃描 100,000 個區塊。
+  - 結構損毀（標頭無效、標籤大小造假、frame 長度超出範圍）時整個 ID3v2 不採用，改用 LIST INFO，並在報告說明原因；單一 frame 內容有問題（例如 APIC 的 MIME 或說明沒有結尾 NUL、未知的文字編碼、frame 超過上限）只略過該 frame。
+  - 無效的 UTF-8 與不成對的 UTF-16 代理字元換成 U+FFFD。
+  - 中繼資料損毀不影響音訊編碼結果。
+- **報告**：CLI 文字輸出列出轉換的欄位數與「注意：」行；JSON 的 `tag_import` 含 `source`（`id3v2`、`riff_info` 或 `null`）、`field_count`、`notes`。GUI 佇列在完成項目的說明列顯示轉換欄位數與略過項數。
 
 ### 5.6 音訊資訊
 
@@ -579,3 +617,10 @@ Slint 為多重授權，須在正式發布前選定一種並記錄於 THIRD_PART
 | 節次 | 修訂內容 |
 |---|---|
 | 6.5（新增） | 三語系：GUI 與 CLI 共用 `lang/*/LC_MESSAGES/ape-studio.po`；GUI 以 Slint bundled translations 在執行中切換；CLI 以 `po2cpp` 產生的翻譯表與 `--lang` 參數；JSON 的 `id` 不翻譯。 |
+
+### v0.1.0 第五次修訂（2026-11-29，階段 C 驗收）
+
+| 節次 | 修訂內容 |
+|---|---|
+| 5.5.1 | 「WAV／AIFF 內 ID3v2 轉 APE 標籤」由「不在 0.1.0 範圍」改為 0.1.0 實作；encode 預設產生 APE 標籤。原因：驗收時 EAC 抓取的 WAV 編碼後，標籤頁與播放器都看不到中繼資料。 |
+| 5.5.5（新增） | 自行實作 ID3v2.3／2.4 解析器（不移植 MFC 程式碼）；對應規則；ID3v2 優先、沒有時用 LIST INFO（編碼依 5.5.4）；`--no-import-tags` 與 GUI 設定；保留原區塊、解碼逐位元組還原；不可信輸入的長度檢查與上限（標籤 64 MB、frame 16 MB）。 |

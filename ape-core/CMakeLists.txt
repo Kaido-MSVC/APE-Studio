@@ -6,6 +6,8 @@ set(APE_CORE_SOURCES
     src/json.cpp
     src/batch.cpp
     src/tag.cpp
+    src/tag_import.cpp
+    src/id3v2.cpp
     src/i18n.cpp)
 
 # 翻譯表：由 lang/<語言>/LC_MESSAGES/ape-studio.po 產生（與 GUI 的 Slint bundled translations 共用）

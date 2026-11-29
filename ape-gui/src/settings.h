@@ -22,6 +22,7 @@ struct AppSettings {
     int jobs = 0;             // 0 自動
     int threads = 1;
     bool open_output_when_done = true;
+    bool import_tags = true;  // encode 時把 ID3v2／LIST INFO 轉成 APEv2 標籤（規格 5.5.5）
 
     int mode = 0;             // 0 encode、1 decode、2 convert、3 verify
     int level = 1;            // 0 fast … 4 insane
