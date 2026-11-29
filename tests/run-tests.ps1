@@ -2,7 +2,7 @@
 #
 # 測試範圍（不做全排列）：
 #   - 五種壓縮等級：各用 16-bit 立體聲 WAV 測一次來回
-#   - 其他格式：8／24／32-bit 整數、5.1 聲道、32-bit 浮點、AIFF 各一個代表檔，以 Normal 等級測
+#   - 其他格式：8／24／32-bit 整數、5.1 聲道、32-bit 浮點、AIFF、W64、RF64 各一個代表檔，以 Normal 等級測
 #   - 官方 MAC.exe 雙向交叉驗證、convert、verify（含損毀檔）、覆寫政策、批次與重複項目、參數錯誤
 #   - 取消與暫存檔清理由 core_tests 測試
 #
@@ -91,6 +91,8 @@ $samples = [ordered]@{
     "5.1 聲道.wav"      = @("--channels", "6", "--rate", "48000")
     "浮點 32bit.wav"    = @("--float")
     "AIFF 16bit.aiff"   = @("--aiff")
+    "W64 16bit.w64"     = @("--w64")
+    "RF64 16bit.wav"    = @("--rf64")   # RF64 慣例使用 .wav 副檔名
 }
 foreach ($name in $samples.Keys) { New-Audio (Join-Path $src $name) 5 $samples[$name] }
 
@@ -133,23 +135,34 @@ $floatInfo = (Invoke-CliJson info (Join-Path $formatsDir "浮點 32bit.ape")).Js
 Check ($floatInfo.floating_point -eq $true -and $floatInfo.bits_per_sample -eq 32) "浮點檔 info 顯示浮點 32-bit"
 $sixInfo = (Invoke-CliJson info (Join-Path $formatsDir "5.1 聲道.ape")).Json.results[0].info
 Check ($sixInfo.channels -eq 6) "5.1 聲道檔 info 顯示 6 聲道"
+foreach ($pair in @(@("W64 16bit.ape", "w64"), @("RF64 16bit.ape", "rf64"), @("AIFF 16bit.ape", "aiff"))) {
+    $c = (Invoke-CliJson info (Join-Path $formatsDir $pair[0])).Json.results[0].info.container
+    Check ($c -eq $pair[1]) "$($pair[0]) info 顯示原始容器 $($pair[1])"
+}
 
 # --- 官方 MAC.exe 交叉驗證 --------------------------------------------------
 $crossDir = Join-Path $work "交叉驗證"
 New-Item -ItemType Directory -Path $crossDir | Out-Null
 $ours = Join-Path $levelsDir "normal.ape"
-foreach ($case in @(@{ Name = "16-bit 立體聲"; Wav = $std16 }, @{ Name = "浮點 32bit"; Wav = (Join-Path $src "浮點 32bit.wav") })) {
+$crossCases = @(
+    @{ Name = "16-bit 立體聲"; Wav = $std16 },
+    @{ Name = "浮點 32bit"; Wav = (Join-Path $src "浮點 32bit.wav") },
+    @{ Name = "W64"; Wav = (Join-Path $src "W64 16bit.w64") },
+    @{ Name = "RF64"; Wav = (Join-Path $src "RF64 16bit.wav") }
+)
+foreach ($case in $crossCases) {
     $tag = $case.Name
     $oursApe = Join-Path $crossDir "ours $tag.ape"
     $officialApe = Join-Path $crossDir "official $tag.ape"
     Invoke-Cli encode $case.Wav -o $oursApe | Out-Null
 
     Check ((Invoke-Mac $case.Wav $officialApe -c2000) -eq 0) "[$tag] $macLabel 編碼"
-    $back = Join-Path $crossDir "official→ours $tag.wav"
+    $ext = [IO.Path]::GetExtension($case.Wav)
+    $back = Join-Path $crossDir "official→ours $tag$ext"
     $r = Invoke-Cli decode $officialApe -o $back
     Check ($r.Exit -eq 0 -and (Same-File $case.Wav $back)) "[$tag] 官方工具編碼、APE Studio 解碼，與原檔相同"
 
-    $back2 = Join-Path $crossDir "ours→official $tag.wav"
+    $back2 = Join-Path $crossDir "ours→official $tag$ext"
     Check ((Invoke-Mac $oursApe $back2 -d) -eq 0 -and (Same-File $case.Wav $back2)) "[$tag] APE Studio 編碼、官方工具解碼，與原檔相同"
     Check ((Invoke-Mac $oursApe -v) -eq 0) "[$tag] 官方工具驗證 APE Studio 的輸出"
     Check (Same-File $oursApe $officialApe) "[$tag] 兩者以 Normal 編出的 APE 檔逐位元組相同"

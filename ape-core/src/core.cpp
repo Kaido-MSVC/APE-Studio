@@ -337,6 +337,15 @@ std::expected<FileInfo, Error> read_info(const fs::path& ape_file)
     // 與 SDK VerifyFileW2 的判斷一致：3.98 以上且非 APL 才能快速驗證
     info.quick_verify_supported = info.file_version >= 3980 && get(F::APE_INFO_APL) == 0;
     info.container = container_extension(info.format_flags).substr(1);
+    // RF64 在格式旗標上與 WAV 相同，由保存的原始檔頭判斷（解碼仍輸出 .wav，與 RF64 慣例一致）
+    if (info.container == "wav" && get(F::APE_INFO_WAV_HEADER_BYTES) >= 4) {
+        const auto header_bytes = get(F::APE_INFO_WAV_HEADER_BYTES);
+        std::string header(static_cast<std::size_t>(header_bytes), '\0');
+        if (decoder->GetInfo(F::APE_INFO_WAV_HEADER_DATA, reinterpret_cast<APE::int64>(header.data()), header_bytes) ==
+                APE_ERROR_SUCCESS &&
+            (header.starts_with("RF64") || header.starts_with("BW64")))
+            info.container = "rf64";
+    }
     if (info.program_version < 0)
         info.program_version = 0;
     return info;

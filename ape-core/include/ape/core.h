@@ -95,7 +95,7 @@ struct FileInfo {
     std::int64_t ape_total_bytes = 0;   // APE 檔大小
     bool floating_point = false;
     bool quick_verify_supported = false;
-    std::string_view container;         // 原始容器："wav"、"aiff"、"w64"、"snd"、"caf"
+    std::string_view container;         // 原始容器："wav"、"rf64"、"aiff"、"w64"、"snd"、"caf"
 };
 
 std::expected<FileInfo, Error> read_info(const std::filesystem::path& ape_file);
