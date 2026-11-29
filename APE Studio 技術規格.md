@@ -15,20 +15,22 @@
 | 專案名稱 | APE Studio |
 | 初始版本 | 0.1.0 |
 | 主要語言 | C++23 |
-| GUI 框架 | Slint 1.19.1（固定版本，CMake FetchContent，啟用 Skia 渲染器） |
+| GUI 框架 | Slint 1.19.1（固定版本，CMake FetchContent，啟用 Skia 渲染器，保留預設的 femtovg 作為備援） |
 | 編解碼核心 | Monkey's Audio SDK 13.50（`MAC_1350_SDK.zip`，固定版本） |
 | 編譯器 | MSVC 19.52.37029（工具集 14.52） |
 | IDE 工具鏈 | Visual Studio Community 2026（18.12.12412.261） |
 | 建置系統 | CMake 4.5.0 |
 | 建置工具 | Ninja 1.13.2 |
 | Rust 工具鏈 | Rust 1.100.1 stable-x86_64-pc-windows-msvc（僅供 Slint FetchContent 建置 Slint C++ 函式庫使用） |
+| LLVM clang | 23.1.4（`C:\Program Files\LLVM`；Skia 建置相依，僅建置期使用） |
+| VC++ Runtime | MSVC 14.52.37025 可再散布檔（`VC\Redist\MSVC\14.52.37025\x64\Microsoft.VC145.CRT`） |
 | 目標平台 | Windows 11 x64 |
 | 安裝包 | WiX 7.0.1 |
 | 發布格式 | Portable ZIP、MSI |
 | 自有程式碼授權 | MIT |
 | 介面語言 | 繁體中文、英文、日文 |
 
-上表工具版本為 2026-11-29 於開發主機實際查詢的結果（`cl`、`cmake --version`、`ninja --version`、`wix --version`、`rustc --version`）。
+上表工具版本為 2026-11-29 於開發主機實際查詢的結果（`cl`、`cmake --version`、`ninja --version`、`wix --version`、`rustc --version`、`clang --version`，以及 VS 安裝目錄下 `VC\Redist\MSVC` 的實際資料夾名稱）。
 
 注意：PATH 上另有 Strawberry Perl 附帶的 CMake 3.29.2 與 Ninja 1.12.0（`C:\Strawberry\c\bin`），排序在官方版本之後。建置時須確認實際解析到的是 CMake 4.5.0 與 Ninja 1.13.2，必要時在 CMakePresets 中以絕對路徑指定 `CMAKE_MAKE_PROGRAM`。
 
@@ -36,10 +38,23 @@
 
 ### 2.1 建置說明
 
-- Monkey's Audio SDK 未附 CMake 建置檔。SDK 原始碼解壓至 `third_party/MAC_SDK/`，保持官方內容不修改，由專案自行撰寫的 `cmake/MACLib.cmake`（或 `third_party/CMakeLists.txt`）編譯 MACLib 靜態函式庫，供 `ape-core` 連結。
-- MACLib 編譯所需的前置處理器定義、原始檔清單及編譯選項，以 SDK 內附的 Visual Studio 專案檔為準，不自行增刪原始檔。
+- Monkey's Audio SDK 根目錄附有 `CMakeLists.txt`，但它是 GCC／MinGW 取向（`-municode`、`-Wl,...` 等選項），MSVC 不適用。SDK 原始碼解壓至 `third_party/MAC_SDK/`，保持官方內容不修改，由專案自行撰寫的 `third_party/CMakeLists.txt` 編譯 MACLib 靜態函式庫，供 `ape-core` 連結。
+- MACLib 編譯所需的前置處理器定義、原始檔清單及編譯選項，以 SDK 內附的 VS2022 專案檔為準，不自行增刪原始檔。
 - Slint 透過 `FetchContent` 取得 v1.19.1 原始碼並以 Corrosion 呼叫 Cargo 建置，因此建置主機須有 Rust 工具鏈；執行期不依賴 Rust。
+- Skia 建置需要 LLVM clang：Slint 的 CMake 以 `find_program(clang)` 尋找 clang，並以 `CLANGCC`／`CLANGCXX` 傳給 Cargo（原型建置時實際解析到 `C:\Program Files\LLVM\bin\clang.exe` 23.1.4）。README 的建置需求須列出此項，版本以實際查詢結果為準。
 - 建置設定使用 `CMakePresets.json`，沿用 `D:\cmake` 的共用 C++23 設定。
+
+### 2.2 C++ Runtime 連結方式
+
+| 目標 | 連結方式 | 說明 |
+|---|---|---|
+| `ape-studio.exe`（GUI） | `/MD`（動態 CRT） | `slint_cpp.dll` 本身以動態 CRT 建置，GUI 須一致。所需 VC++ Runtime DLL 隨程式散布（見 11.2），不需另外安裝 VC_redist。 |
+| `ape-studio-cli.exe`（CLI） | `/MT`（靜態 CRT） | 單一執行檔即可執行，不依賴 VC++ Runtime DLL。 |
+
+- 以 CMake 的 `MSVC_RUNTIME_LIBRARY` 目標屬性分別設定，不使用全域編譯旗標。
+- `ape-core` 與 MACLib 同時被 GUI 與 CLI 連結，須建置兩種變體（例如 `ape-core`／`ape-core-static`、`MACLib`／`MACLib-static`），兩者原始檔與定義相同，只差 runtime 設定，不得混用。
+- 測試工具沿用 `/MD` 即可。
+- UCRT（`api-ms-win-crt-*.dll`）為 Windows 10 以上系統內建元件，不隨程式散布。
 
 ## 3. 開發原則
 
@@ -48,8 +63,10 @@
 - Slint 透過 CMake FetchContent 管理，固定正式版本。
 - Monkey's Audio SDK 固定版本及來源。
 - 採用 Slint 官方標準功能配置。
-  - **唯一例外**：Slint `backdrop-blur` 目前只有 Skia 渲染器支援，因此建置時啟用 `SLINT_FEATURE_RENDERER_SKIA=ON`，執行期也必須選用 Skia 渲染器：在建立任何元件前呼叫 `slint::select_backend({ .backend = "winit", .renderer = "skia" })`（等同環境變數 `SLINT_BACKEND=winit-skia`；條件無法滿足時 Slint 會中止程式）。其餘 Slint 功能維持官方預設。
+  - **唯一例外**：Slint `backdrop-blur` 目前只有 Skia 渲染器支援，因此建置時啟用 `SLINT_FEATURE_RENDERER_SKIA=ON`，執行期優先選用 Skia 渲染器：在建立任何元件前呼叫 `slint::select_backend({ .backend = "winit", .renderer = "skia" })`（等同環境變數 `SLINT_BACKEND=winit-skia`；條件無法滿足時 Slint 會中止程式）。Skia 無法使用時改用 femtovg，見 6.1.2。其餘 Slint 功能維持官方預設。
+  - 0.1.0 不裁減任何 Slint 預設功能（interpreter、testing、system-tray、software 渲染器、femtovg 等維持官方預設值）。femtovg 明確保留作為備援渲染器。
 - 不刻意裁減渲染後端或進行極限容量最佳化。
+- 另做一次「裁減建置」僅供量測容量：關閉 0.1.0 執行期用不到的 Slint 功能（`SLINT_FEATURE_INTERPRETER`、`SLINT_FEATURE_TESTING`、`SLINT_FEATURE_SYSTEM_TRAY`、`SLINT_FEATURE_RENDERER_SOFTWARE`，另量一組再關閉 `SLINT_FEATURE_RENDERER_FEMTOVG`），以獨立的 CMake preset 與建置目錄進行，只記錄 `slint_cpp.dll`、Release 資料夾與 ZIP 大小，結果寫入容量比較報告（見第 9 節），不發布、不併入正式建置設定。
 - GUI 與 CLI 共用相同 C++ 核心。
 - 優先使用 C++ 標準函式庫及成熟的官方 API。
 - 避免不必要的第三方相依套件。
@@ -145,8 +162,11 @@ GUI 與 CLI 必須保持核心功能一致，不得分別實作編解碼邏輯�
 - 原始大小。
 - 壓縮後大小。
 - 壓縮比例。
-- APE 格式版本。
+- APE 格式版本（`APE_INFO_FILE_VERSION`，例如 13.50 編出的檔案為 3.99）。
+- 編碼程式版本（`APE_INFO_PROGRAM_VERSION`，與格式版本分開顯示；舊檔沒有此資訊時顯示「不明」）。
 - 標籤資訊。
+
+GUI、CLI 文字輸出與 JSON 輸出都須把「格式版本」與「編碼程式版本」列為兩個欄位，不得合併。
 
 ## 6. GUI 設計
 
@@ -163,29 +183,47 @@ GUI 與 CLI 必須保持核心功能一致，不得分別實作編解碼邏輯�
 - 不使用過度動畫。
 - 不強制統一所有元件的主色。
 
-提供：
+提供兩組獨立設定：
 
-- 淺色模式。
-- 深色模式。
-- 跟隨系統。
-- 關閉透明效果。
+- 色彩主題：淺色模式／深色模式／跟隨系統（預設）。
+- 透明效果（三擇一）：毛玻璃（預設）／系統 Mica／關閉透明。
 
-#### 毛玻璃效果分層
+#### 6.1.1 透明效果模式
 
-| 層級 | 內容 | 要求 |
-|---|---|---|
-| 必做 | 視窗內的 Slint `backdrop-blur` | 模糊視窗內容中位於面板下方的部分（背景漸層、圖片等）。需要 Skia 渲染器（見第 3 節例外）。 |
-| 選做 | DWM Mica／Acrylic 視窗背景 | 透過 `DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE)` 讓視窗背景呈現桌面材質。需要取得 Slint 視窗的 HWND。 |
+原型驗證發現：套用 Mica 時視窗內不再繪製背景色塊，面板下方沒有可模糊的內容，`backdrop-blur` 幾乎看不出效果。因此兩種材質設計成互斥，不同時啟用。
 
-選做層規則：
+| 模式 | 視窗背景 | 面板 | 需求與備援 |
+|---|---|---|---|
+| 毛玻璃（預設） | 視窗內自繪的柔和漸層與色塊 | Slint `backdrop-blur` + 半透明底色 | 需要 Skia 渲染器。實際使用 femtovg 時，自動改為「不依賴模糊的半透明配色」，設定頁顯示原因。 |
+| 系統 Mica | DWM Mica（`DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_MAINWINDOW)`），視窗內不繪製背景 | 淡色半透明面板，不使用 `backdrop-blur` | 不依賴渲染器種類。API 失敗、HWND 無法取得或 Windows 版本不支援時，改用「關閉透明」的配色，設定頁顯示原因。 |
+| 關閉透明 | 不透明漸層 | 不透明面板 | 一律可用。 |
 
-- 取得 HWND 的方式依 Slint C++ API 實測結果決定（原型階段驗證）。
-- 必須有備援顯示：API 失敗、HWND 無法取得、Windows 版本不支援、或系統關閉透明效果時，改用不透明漸層背景，畫面仍完整可讀。
-- 設定中可單獨關閉 DWM 背景材質；「關閉透明效果」同時關閉兩層。
+- HWND 由 Slint 的 `win32_hwnd` 取得（原型已驗證）。
+- Windows「透明效果」系統設定關閉時，不論使用者選哪一種，都以「關閉透明」配色顯示，並在設定頁說明原因；系統設定恢復後自動還原。
+- 切換模式不需重新啟動程式。
+- Mica 的深淺色跟隨色彩主題（`DWMWA_USE_IMMERSIVE_DARK_MODE`）。
+- 不得因透明效果影響文字可讀性及正常操作；三種模式的文字對比都須符合可讀性要求。
 
-渲染器需求：`backdrop-blur` 只有 Skia 渲染器支援，其他渲染器會畫出無模糊的矩形。程式啟動時須確認實際使用 Skia，若因故改用其他渲染器，介面須改用不依賴模糊的半透明配色。
+#### 6.1.2 渲染器選擇與備援
 
-不得因透明效果影響文字可讀性及正常操作。
+Skia 在 Windows 上透過 wgpu 使用 D3D12（相依 `d3d12.dll`、`D3DCOMPILER_47.dll`）。Skia 或 D3D12 無法使用時，自動改用 femtovg（OpenGL）。
+
+限制（依 Slint 1.19.1 原始碼與原型觀察）：
+
+- `slint::select_backend()` 在同一程序內只能呼叫一次，條件無法滿足會中止程式，無法在同一程序內「先試 Skia、失敗再換 femtovg」。
+- Skia 的 D3D12 surface 在視窗第一次顯示時才建立，失敗時 Slint 可能中止程式或讓顯示失敗。
+- 使用 Skia 時 `set_rendering_notifier` 回呼不會被呼叫，不能用它判斷第一幀是否成功。
+
+因此採用三層處理：
+
+1. **啟動前預檢**：呼叫 `select_backend` 前，先以 `D3D12CreateDevice(預設介面卡, D3D_FEATURE_LEVEL_11_0)` 檢查 D3D12 是否可用。失敗就直接選 femtovg。
+2. **啟動標記**：選用 Skia 前，在 `%LOCALAPPDATA%\APE Studio\` 寫入啟動標記檔（內容為渲染器名稱與程式版本）；事件迴圈開始執行、主視窗顯示後，以 `slint::Timer` 延遲約 2 秒刪除。下次啟動時若標記仍在，表示上次 Skia 啟動中途失敗，本次自動改用 femtovg，並在設定頁提示。
+3. **手動指定**：設定頁提供「渲染器：自動（預設）／Skia／femtovg」；另支援命令列參數 `--renderer=skia|femtovg` 供疑難排解。使用者手動選 Skia 時仍執行第 1 層預檢，失敗時改用 femtovg 並提示。
+
+- 自動改用 femtovg 後，記錄失敗原因與時間；程式版本變更或使用者在設定頁按「重新嘗試 Skia」時，清除紀錄並重新嘗試。
+- 實際採用的渲染器顯示在「關於與授權」頁及診斷資訊中。
+- femtovg 不支援 `backdrop-blur`，「毛玻璃」模式依 6.1.1 改用不依賴模糊的配色。
+- 不另外建立渲染器探測子程序；若日後實測顯示第 2 層不足，再另行評估。
 
 ### 6.2 主要介面
 
@@ -220,14 +258,18 @@ GUI 與 CLI 必須保持核心功能一致，不得分別實作編解碼邏輯�
 檔案與資料夾加入方式：
 
 - 「新增檔案」「新增資料夾」使用 Win32 COM `IFileOpenDialog`（資料夾選取使用 `FOS_PICKFOLDERS`），詳見 6.4。
-- 從檔案總管拖入檔案：先確認 Slint 1.19.1 的 `DropArea` 能否在 Windows 上接收檔案總管拖入的檔案並取得路徑（官方文件只寫「在有支援的平台上」可接收其他應用程式的拖放）。若不行，改用 Win32 `IDropTarget`（`RegisterDragDrop` 註冊到 Slint 視窗的 HWND，讀取 `CF_HDROP`）。實際採用方式以原型驗證結果為準。
+- 從檔案總管拖入檔案：採用 Win32 `IDropTarget`（原型已驗證）。Slint 1.19.1 的 `DropArea` 只有 Qt 後端實作外部拖放，winit 後端無法接收檔案總管拖入的檔案。
+  - 以 `RegisterDragDrop` 註冊到 Slint 主視窗的 HWND，讀取 `CF_HDROP`，整個視窗都可接收拖放。
+  - GUI 執行緒必須以 `OleInitialize` 初始化 COM（`CoInitializeEx` 會使 `RegisterDragDrop` 固定失敗）。
+  - winit 已先在同一 HWND 註冊自己的拖放目標，須先 `RevokeDragDrop` 再註冊本程式的目標。
+  - 拖放進入時顯示視窗層級的放置提示，只接受檔案與資料夾。
 
 ### 6.4 Windows 整合
 
 - 原生 Windows 檔案選取器：Slint 沒有內建檔案對話方塊，使用 Win32 COM `IFileOpenDialog`（多選使用 `FOS_ALLOWMULTISELECT`，輸出位置使用 `IFileSaveDialog`）。
 - 原生資料夾選取器：`IFileOpenDialog` 搭配 `FOS_PICKFOLDERS`。
-- 對話方塊的擁有者視窗為 Slint 主視窗的 HWND；在 GUI 執行緒上呼叫，該執行緒須先 `CoInitializeEx(COINIT_APARTMENTTHREADED)`。
-- 外部檔案拖放：依 6.3 的驗證結果採用 Slint `DropArea` 或 Win32 `IDropTarget`。
+- 對話方塊的擁有者視窗為 Slint 主視窗的 HWND；在 GUI 執行緒上呼叫。GUI 執行緒以 `OleInitialize` 初始化（等同 STA，並滿足拖放需求），不另外呼叫 `CoInitializeEx`。
+- 外部檔案拖放：Win32 `IDropTarget`，見 6.3。
 - 記住上次確認的路徑。
 - 高 DPI 顯示。
 - 視窗大小調整。
@@ -282,7 +324,8 @@ CLI 不應依賴 Slint GUI 函式庫。
 - 避免與官方核心內部多執行緒形成過度競爭：
   - 「批次平行工作數 × 每個工作的 SDK 內部執行緒數」須設總上限，預設不超過邏輯處理器數。
   - 例：16 個邏輯處理器、SDK 每個工作使用 4 個執行緒時，最多同時處理 4 個檔案。
-  - 使用者可調整平行工作數，但程式須依總上限自動調整；SDK 執行緒數的設定方式需依 SDK 原始碼確認。
+  - 使用者可調整平行工作數，但程式須依總上限自動調整。
+  - SDK 執行緒數設定方式（已依 SDK 13.50 原始碼確認）：編碼使用 `CompressFileW2` 的 `nThreads` 參數；解碼與驗證使用解碼器的 `SetNumberOfThreads()`。
 - 依 SDK 能力提供工作取消。
 - 取消或失敗時清理未完成的輸出。
 - 不得破壞既有來源檔案。
@@ -315,11 +358,27 @@ CLI 不應依賴 Slint GUI 函式庫。
 - 原始容器資訊還原。
 - GUI 與 CLI 結果一致性。
 
+「官方工具」的定義：
+
+- **主要**：Monkey's Audio 官方網站發布、與 SDK 同版本（13.50）的安裝檔內附 `MAC.exe`。下載前須先向使用者報告下載網址與檔案大小，取得同意後才下載；下載檔放在專案外的獨立目錄，不納入版本控制，並記錄 SHA-256。
+- **備援**：官方安裝檔無法取得時，才使用由 SDK 13.50 內附 Console 原始碼編出的 `MAC.exe`，報告中須註明使用的是備援版本。
+
+### 渲染器備援測試
+
+- 正常環境：「自動」模式實際選用 Skia，毛玻璃效果正常。
+- 預檢失敗：以開發用環境變數（例如 `APE_STUDIO_TEST_RENDER_FAIL=preflight`）模擬 D3D12 預檢失敗，確認自動改用 femtovg、介面完整可讀、設定頁顯示原因。
+- 啟動中失敗：以 `APE_STUDIO_TEST_RENDER_FAIL=startup`（寫入啟動標記後、刪除前結束程序）模擬 Skia 啟動中途失敗，確認下次啟動自動改用 femtovg 並提示。
+- 「重新嘗試 Skia」與程式版本變更後，能清除失敗紀錄並恢復使用 Skia。
+- `--renderer=femtovg` 與設定頁手動指定 femtovg 能正確生效。
+- femtovg 下三種透明效果模式都能正常顯示（毛玻璃模式改為不依賴模糊的配色）。
+- 模擬用環境變數只在測試與疑難排解時使用，於 README 註明。
+
 ### Slint 實驗驗收
 
 - C++ SDK／CMake 整合。
 - GUI 操作及渲染穩定性。
-- 毛玻璃效果。
+- 毛玻璃效果與三種透明效果模式。
+- 渲染器備援。
 - 原生檔案選取器。
 - 冷啟動速度。
 - 閒置記憶體占用。
@@ -329,6 +388,16 @@ CLI 不應依賴 Slint GUI 函式庫。
 - 與既有 FLAC Studio 的發布容量進行參考比較。
 
 容量比較須註明不同音訊核心及功能範圍造成的差異。
+
+### 容量比較報告
+
+報告放在 `docs/size-report.md`，至少包含：
+
+- 正式建置（官方標準配置 + Skia）：各檔案大小、Release 資料夾合計、ZIP、MSI。
+- VC++ Runtime DLL 所占容量（單獨列出）。
+- 裁減建置（見第 3 節）兩組結果，以及與正式建置的差異；註明裁減建置未發布、未經完整功能測試。
+- 原型量測基準：`slint_cpp.dll` 30,941,184 位元組，約占 Release 資料夾（不含 VC++ Runtime）的 97%。
+- 與 FLAC Studio 的參考比較及差異說明。
 
 ## 10. 安全與品質
 
@@ -392,6 +461,18 @@ Slint 為多重授權，須在正式發布前選定一種並記錄於 THIRD_PART
 - 標示須清楚可見，並附上 Slint 官方網站連結。
 - 授權條款若另有替代標示方式（例如在網站或下載頁面放置徽章），以條款原文為準。
 
+### 11.2 VC++ Runtime 散布
+
+依 `D:\tools\微軟元件授權與再散布規則.md` 處理，並以 Visual Studio Community 2026 授權條款所附的可再散布程式碼清單（Distributable Code／REDIST 清單）為準；階段 D 須確認該清單涵蓋實際散布的每個檔案，並把依據（清單名稱、版本、網址）寫進 THIRD_PARTY_NOTICES.txt。
+
+- 不使用 VC_redist 安裝程式，MSI 也不以 merge module 或 bootstrapper 安裝 VC_redist。
+- 從 `VC\Redist\MSVC\<實際版本>\x64\Microsoft.VC145.CRT\` 複製 GUI 需要的 DLL，放在 `ape-studio.exe` 旁（app-local），ZIP 與 MSI 都附。目前實際版本為 14.52.37025。
+- 散布清單以 `dumpbin /dependents` 對 `ape-studio.exe` 與 `slint_cpp.dll` 的實測結果為準，只放需要的檔案，不整包複製。原型實測需要：`msvcp140.dll`、`vcruntime140.dll`、`vcruntime140_1.dll`。完整功能開發後須重新確認（例如是否新增 `msvcp140_1.dll`、`msvcp140_2.dll`）。
+- 只使用 `Microsoft.VC145.CRT` 內的原廠檔案，不得使用 `debug_nonredist` 內的檔案，不修改、不重新簽章。
+- CLI 以 `/MT` 靜態連結，不需要這些 DLL（見 2.2）。
+- THIRD_PARTY_NOTICES.txt 列出檔案名稱、版本、來源路徑與適用授權；依規則第 3 節，對開源專案以 Portable ZIP 散布等官方未明確說明的事項，以防禦性宣告公開揭露，不宣稱已取得微軟認可。
+- VC++ Runtime 版本更新時，依規則第 4 節檢查授權與再散布清單是否變更。
+
 ## 12. 專案限制
 
 - 不使用 Qt。
@@ -422,3 +503,20 @@ Slint 為多重授權，須在正式發布前選定一種並記錄於 THIRD_PART
 | 7 | JSON 輸出改為自行實作只負責輸出的簡單 JSON writer，不引入第三方函式庫。 |
 | 8 | 新增「批次平行數 × SDK 內部執行緒數」總上限，預設不超過邏輯處理器數。 |
 | 11.1（新增） | Slint 授權方案選擇（建議 Royalty-free License），以及「關於」頁面以 `AboutSlint` 元件顯示 Slint 標示的需求。 |
+
+### v0.1.0 第二次修訂（2026-11-29，原型驗證後）
+
+版本號維持 v0.1.0。依原型驗證報告的 8 點建議與使用者決定修訂。
+
+| 節次 | 修訂內容 | 依據 |
+|---|---|---|
+| 2 | 表格新增 LLVM clang 23.1.4 與 VC++ Runtime 14.52.37025；GUI 框架註明保留 femtovg 備援。 | 使用者決定 6、1 |
+| 2.1 | 更正「SDK 未附 CMake」：SDK 附有 GCC／MinGW 取向的 CMakeLists，MSVC 不適用，改自行撰寫並以 VS2022 專案檔為準。新增 LLVM clang 為 Skia 建置相依，README 須記錄。 | 建議 1；使用者決定 6 |
+| 2.2（新增） | GUI 維持 `/MD`、CLI 改為 `/MT`；`ape-core` 與 MACLib 建置兩種 runtime 變體。 | 建議 7；使用者決定 1 |
+| 3 | 0.1.0 不裁減 Slint 預設功能，femtovg 保留為備援；新增只量容量、不發布的裁減建置。 | 建議 8；使用者決定 2 |
+| 5.6 | APE 格式版本（`APE_INFO_FILE_VERSION`）與編碼程式版本（`APE_INFO_PROGRAM_VERSION`）分開顯示。 | 建議 5 |
+| 6.1 | 透明效果改為「毛玻璃（預設）／系統 Mica／關閉透明」三擇一，Mica 與 backdrop-blur 互斥（6.1.1）；新增渲染器選擇與 femtovg 自動備援（6.1.2）。 | 建議 3；使用者決定 3、4 |
+| 6.3、6.4 | 拖放確定採用 Win32 `IDropTarget`（winit 後端不支援外部拖放），GUI 執行緒改用 `OleInitialize`，註冊前先撤銷 winit 的拖放目標。 | 建議 2 |
+| 8 | SDK 執行緒數設定方式結案：編碼 `CompressFileW2` 的 `nThreads`，解碼 `SetNumberOfThreads()`。 | 建議 4 |
+| 9 | 定義「官方工具」：以官方發布的 MAC.exe 為主、SDK 原始碼編出的版本為備援，下載前須取得同意；新增渲染器備援測試；新增容量比較報告內容（含裁減建置與 VC++ Runtime）。 | 建議 6、8；使用者決定 4、5 |
+| 11.2（新增） | VC++ Runtime 以 app-local 方式隨 ZIP 與 MSI 散布，不使用 VC_redist；依微軟可再散布清單與 `微軟元件授權與再散布規則.md` 處理。 | 建議 7；使用者決定 1 |
