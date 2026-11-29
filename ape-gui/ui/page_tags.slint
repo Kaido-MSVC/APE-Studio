@@ -1,7 +1,75 @@
-import { Button, ComboBox, CheckBox, LineEdit, ListView } from "std-widgets.slint";
+import { Button, ComboBox, CheckBox, LineEdit, ListView, Palette } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Tags, TagRow } from "globals.slint";
 import { Panel, PageHeader, SectionTitle, Secondary, BodyText, Notice } from "widgets.slint";
+
+// 滑鼠停留時顯示完整文字。Tooltip 的 text 屬性是 styled-text（需 @markdown），
+// 標籤值可能含 *、_、[ 等字元，因此改用自訂內容以純文字顯示（放在 Tooltip { } 內）。
+component FullTextTip inherits Rectangle {
+    in property <string> full-text;
+    background: Palette.background;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Palette.border;
+    HorizontalLayout {
+        padding: 8px;
+        Text {
+            text: root.full-text;
+            color: Palette.foreground;
+            wrap: word-wrap;
+            max-width: 480px;
+        }
+    }
+}
+
+// LineEdit 不支援省略號：未編輯時顯示外觀相近、超出寬度以「…」截斷並有 tooltip 的顯示框；
+// 點一下或以 Tab 移到上面時換成 LineEdit 編輯，失去焦點後換回。
+component ElidingField {
+    in-out property <string> text;
+    in property <string> placeholder-text;
+    in property <bool> enabled: true;
+    callback edited(string);
+    private property <bool> editing: false;
+    height: 32px;
+    min-width: 80px;
+
+    if !root.editing: FocusScope {
+        enabled: root.enabled;
+        accessible-role: text-input;
+        accessible-value: root.text;
+        accessible-placeholder-text: root.placeholder-text;
+        focus-gained(reason) => { root.editing = true; }
+        Rectangle {
+            border-radius: 4px;
+            background: Palette.control-background;
+            border-width: 1px;
+            border-color: Palette.foreground.with-alpha(0.12);
+            Text {
+                x: 12px;
+                width: parent.width - 24px;
+                text: root.text != "" ? root.text : root.placeholder-text;
+                color: root.text == "" || !root.enabled ? Palette.foreground.with-alpha(0.55) : Palette.foreground;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            if root.text != "": Tooltip {
+                FullTextTip { full-text: root.text; }
+            }
+        }
+    }
+    if root.editing: LineEdit {
+        width: root.width;
+        height: root.height;
+        text <=> root.text;
+        enabled: root.enabled;
+        placeholder-text: root.placeholder-text;
+        init => { self.focus(); }
+        edited(text) => { root.edited(text); }
+        changed has-focus => {
+            if !self.has-focus { root.editing = false; }
+        }
+    }
+}
 
 component FieldRow inherits HorizontalLayout {
     in property <TagRow> field;
@@ -10,17 +78,17 @@ component FieldRow inherits HorizontalLayout {
     padding-right: 4px;
     height: 40px;
 
-    if !root.field.binary: LineEdit {
+    if !root.field.binary: ElidingField {
         width: 180px;
         text: root.field.name;
-        enabled: !root.field.read-only && !Tags.busy;
+        enabled: !root.field.read-only && !Tags.busy && !Tags.blocked;
         placeholder-text: @tr("Field name");
         edited(text) => { Tags.edit-name(root.index, text); }
     }
-    if !root.field.binary: LineEdit {
+    if !root.field.binary: ElidingField {
         horizontal-stretch: 1;
         text: root.field.value;
-        enabled: !root.field.read-only && !Tags.busy;
+        enabled: !root.field.read-only && !Tags.busy && !Tags.blocked;
         placeholder-text: @tr("Value (separate multiple values with ;)");
         edited(text) => { Tags.edit-value(root.index, text); }
     }
@@ -29,6 +97,9 @@ component FieldRow inherits HorizontalLayout {
         text: root.field.name;
         vertical-alignment: center;
         overflow: elide;
+        Tooltip {
+            FullTextTip { full-text: root.field.name; }
+        }
     }
     if root.field.binary: Secondary {
         horizontal-stretch: 1;
@@ -38,7 +109,7 @@ component FieldRow inherits HorizontalLayout {
     Button {
         icon: @image-url("icons/remove.svg");
         colorize-icon: true;
-        enabled: !root.field.read-only && !Tags.busy;
+        enabled: !root.field.read-only && !Tags.busy && !Tags.blocked;
         accessible-label: @tr("Remove field");
         clicked => { Tags.remove-row(root.index); }
     }

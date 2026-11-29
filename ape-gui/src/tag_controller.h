@@ -28,6 +28,8 @@ private:
     void update_cover();
     void update_cuesheet_text();
     void set_dirty(bool dirty);
+    void update_dirty();  // 依畫面內容與檔案是否不同設定「已變更」
+    std::optional<std::size_t> row_index(int display_index) const;
     void set_message(std::string text, bool error);
     std::string cover_field() const;
     ape::TagEdit build_edit() const;
@@ -35,7 +37,8 @@ private:
     Context& ctx_;
     std::filesystem::path file_;
     ape::TagInfo original_;
-    std::vector<TagRowState> rows_;
+    std::vector<TagRowState> rows_;   // 檔案中的原始順序（存檔依此順序）
+    std::vector<std::size_t> order_;  // 顯示順序：畫面第 i 列對應 rows_[order_[i]]
     // 尚未儲存的封面與 Cuesheet 變更：值為 nullopt 表示刪除
     PendingCovers pending_covers_;
     PendingCuesheet pending_cuesheet_;

@@ -43,6 +43,16 @@ using PendingCuesheet = std::optional<std::optional<std::string>>;
 ape::TagEdit build_tag_edit(const ape::TagInfo& original, const std::vector<TagRowState>& rows,
                             const PendingCovers& covers, const PendingCuesheet& cuesheet, bool keep_id3v1);
 
+// 欄位的顯示順序（只影響畫面，不影響存檔）：Title、Artist、Album、Album Artist、Year、Track、Genre
+// 等標準欄位固定在前（依 kStandardFieldOrder），其他欄位依名稱排序（不分大小寫，同名維持原順序）。
+// 回傳 rows 的索引，依顯示順序排列。
+std::vector<std::size_t> display_order(const std::vector<TagRowState>& rows);
+
+// 畫面上的內容與檔案是否不同（決定「已變更」與儲存按鈕）。沒有實際效果的操作不算變更，
+// 例如把值改了又改回、刪除檔案中不存在的封面、新增名稱或值為空的列。
+bool has_changes(const ape::TagInfo& original, const std::vector<TagRowState>& rows, const PendingCovers& covers,
+                 const PendingCuesheet& cuesheet);
+
 // 背景工作的對象檢查。每次開啟（或重新載入）檔案時文件世代加一；
 // 工作發起時取得 Ticket，完成時若文件已不同（或同一欄位已有較新的工作）就丟棄結果。
 class DocumentSession {

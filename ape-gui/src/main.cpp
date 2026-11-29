@@ -6,12 +6,15 @@
 //                  [--self-test-action retry-skia] [--theme ...] [--transparency ...] [--lang ...] [--page ...]
 //   視窗正常建立後執行指定動作，把結果寫入報告（UTF-8 JSON）並結束。
 //   設定 APE_GUI_KEEP_OPEN 時不自動結束（供截圖）。測試請以 APE_STUDIO_DATA_DIR 指定獨立的資料夾。
-// 一般參數：--renderer=skia|femtovg（疑難排解用）、--lang <語言>、--theme、--transparency、--page
+// 一般參數：--renderer=skia|femtovg（疑難排解用）、--lang <語言>、--theme、--transparency、--page、
+//           --open <APE／APL 檔>（在標籤頁開啟，驗收用）
+// 測試用環境變數：APE_STUDIO_TEST_COVER_SCALER_FAIL=1 讓封面預覽的縮圖步驟一律失敗（確認顯示預設圖）
 
 #include <windows.h>
 #include <ole2.h>
 
 #include "context.h"
+#include "cover_image.h"
 #include "info_controller.h"
 #include "queue_controller.h"
 #include "renderer.h"
@@ -46,6 +49,7 @@ struct CommandLine {
     std::optional<int> transparency;
     std::optional<Page> page;
     std::optional<fs::path> self_test_report;
+    std::optional<fs::path> open_file;
     std::optional<std::string> batch_mode;
     std::string batch_level = "normal";
     std::string batch_overwrite = "fail";
@@ -87,6 +91,8 @@ CommandLine parse_command_line()
             cl.transparency = v == "mica" ? 1 : v == "off" ? 2 : 0;
         } else if (arg == "--page")
             cl.page = parse_page(next());
+        else if (arg == "--open")
+            cl.open_file = next_path();
         else if (arg == "--self-test")
             cl.self_test_report = next_path();
         else if (arg == "--self-test-batch")
@@ -293,8 +299,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     settings_global.set_logical_processors(ape::logical_processor_count());
     settings_global.set_data_folder(to_ss(ape::path_to_utf8(ctx.paths.roaming)));
 
+    wchar_t scaler_fail[8] = {};
+    if (GetEnvironmentVariableW(L"APE_STUDIO_TEST_COVER_SCALER_FAIL", scaler_fail, static_cast<DWORD>(std::size(scaler_fail))) > 0 &&
+        std::wstring_view(scaler_fail) == L"1")
+        testing::force_scaler_failure(true);
+
     QueueController queue(ctx);
     TagController tags(ctx);
+    if (cl.open_file) {
+        app.set_page(Page::Tags);
+        tags.load(*cl.open_file);
+    }
     InfoController info(ctx);
     Appearance appearance(ctx, renderer);
     appearance.update(false);

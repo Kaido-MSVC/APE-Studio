@@ -24,14 +24,16 @@
 | `dist\APE-Studio-0.1.1-win-x64-ja-JP.msi` | MSI，日文安裝精靈 |
 | `dist\SHA256SUMS.txt` | 只含上列四個公開發布的檔案 |
 
-0.1.1 的 SHA-256（2026-11-30 封裝，`dist\SHA256SUMS.txt`）：
+0.1.1 的 SHA-256（2026-11-30 07:42 重新封裝，含 GUI 驗收時的介面修正，見第 9 節；`dist\SHA256SUMS.txt`）：
 
 ```
-2162aa99ff42f1ca2eda891f3a223de797e4d0f4c4f0334c1ce1ced694ecd5c1 *APE-Studio-0.1.1-win-x64.zip
-3003e5ded6c7175af4c24dce28134d65f13b65ee7aaee06541e78c845c1dad0e *APE-Studio-0.1.1-win-x64-zh-TW.msi
-953e18b786ad71dbcfe5dc7b6734f7c7d39de90f17980f0c785cf3f5afd986fe *APE-Studio-0.1.1-win-x64-en-US.msi
-2624bf559e1139c52e703be0f88b29f1a8701276f23fa43250533e41ab9beba4 *APE-Studio-0.1.1-win-x64-ja-JP.msi
+729caad02bc739e908ddf984b33adefb25f14ee37e4e57cb9aec434b8c5f7df0 *APE-Studio-0.1.1-win-x64.zip
+9a52f20c95b1ed2d5613af9e9d720f2318c00fe765c8f76454c73df70a59195a *APE-Studio-0.1.1-win-x64-zh-TW.msi
+6103f684cfb51b4550fcbcb28b19dc009646cc988048bb29729f42303992a5cc *APE-Studio-0.1.1-win-x64-en-US.msi
+9dc8da38ee31b56afce8527630d917e168fdc417e9b7f997cdee8b6e2761c12d *APE-Studio-0.1.1-win-x64-ja-JP.msi
 ```
+
+（第一次封裝的雜湊為 `2162aa99…`／`3003e5de…`／`953e18b7…`／`2624bf55…`，那一版已由上列取代、不再存在。）
 
 舊版：0.1.0 的 ZIP、三個 MSI 與 SHA256SUMS.txt 移到 `dist\previous\0.1.0\`（逐檔核對與備份 `APE-Studio-0.1.0-dist.zip` 相同），作為 MSI 升級測試的舊版；0.1.0 的 MSI 測試紀錄、stage、obj 一併移入。`dist\` 最上層只有 0.1.1。
 
@@ -143,6 +145,8 @@ A0、A、B 組全部通過；C 組的**跨語言升級失敗**：以 zh-TW 0.1.1
 
 ### 6.1.3 0.1.1 執行結果
 
+> 以下是第一次封裝的 0.1.1 的結果。之後因 GUI 介面修正（第 9 節）重新封裝，依使用者指示**不重跑升級測試**；重新封裝的 MSI 只確認 ICE 驗證（三個都沒有錯誤或警告）與檔案清單（各 470 個檔案，SHA-256 與 ZIP 逐一相符）。安裝程式（`installer\`）與封裝腳本在兩次封裝之間沒有變更，只有 `ape-studio.exe` 與文件不同。
+
 **全部通過（80 項，0 項失敗）**，2026-11-30 07:21，Windows 10.0.26200，使用者以系統管理員身分執行。這次的 A2、C2 是正式 0.1.0 → 正式 0.1.1 的升級（C2 為 en-US 0.1.0 → zh-TW 0.1.1 跨語言，沿用 D 槽自訂位置與「不安裝桌面捷徑」），A3、C2b 是 0.1.1 安裝後以正式 0.1.0 降版（1603，WIX_DOWNGRADE_DETECTED）；B2 以 0.1.1 程式碼的故障回復 MSI 失敗後回復為 0.1.0，`ape-studio.exe` 與升級前相同。每個步驟的安裝資料夾都是 470 個檔案，與該版本的 ZIP 相同。
 
 記錄掃描（`dist\msi-test\*.log`，共 14 個）：「傳回值 3」只出現在預期失敗的 5 個步驟（A0 兩次、A3、B2、C2b）；B2 的錯誤 1722 是故意失敗的 `RollbackTestFail` 動作（`cmd.exe /c exit 1`）；其他記錄沒有 1926、存取被拒或其他 Windows Installer 錯誤。測試結束後沒有殘留的產品登錄、安裝資料夾或捷徑。
@@ -162,7 +166,7 @@ A0、A、B 組全部通過；C 組的**跨語言升級失敗**：以 zh-TW 0.1.1
 
 ## 7. 未完成或未驗證的項目
 
-- GUI 標籤頁的新提示（APL／舊版 APE 只能檢視）與封面預覽失敗時的預設圖：Slint 編譯通過、資料處理由 `gui_logic_tests` 測試，畫面本身未以截圖確認。
+- GUI 標籤頁：已以截圖確認「只能檢視」提示（英文、繁中）、封面縮圖失敗時的預設圖、欄位排序與「…」截斷（日文、繁中）；tooltip 需要實際移動滑鼠，自動化工具在無頭模式下不能移動游標，**由使用者人工確認**（第 9 節）。
 - 8.3 短檔名別名：專案所在的 D: 磁碟區沒有 8.3 短檔名，CTest 中略過；另在 C: 的暫存資料夾執行 `core_tests` 確認通過。
 - Slint 授權確認：已於 2026-11-30 在 GitHub Discussions 詢問（slint-ui/slint#15247），等候回覆。收到回覆後更新規格 11.1 與 THIRD_PARTY_NOTICES.txt 並重新封裝；0.1.1 的 THIRD_PARTY_NOTICES.txt 已含詢問紀錄。
 - RUSTSEC-2026-0592：不升版（第 4.1 節），等 Slint 下一個修正版再更新；0.1.1 未重新執行 cargo audit（Slint 與 Cargo.lock 未變更）。
@@ -194,3 +198,18 @@ A0、A、B 組全部通過；C 組的**跨語言升級失敗**：以 zh-TW 0.1.1
 - 報告的「本機 SHA-256 與 SHA256SUMS 相符」、「LastTest.log 記錄三組通過」等敘述屬實，但都是 0.1.0 的狀態。
 
 **ASan**（`asan` preset，MSVC 14.52 `/fsanitize=address`，ape-core、SDK、CLI 與測試工具全部以 ASan 建置；只執行 `security-tests.ps1 -MaliciousOnly -Asan`）：59 項全部通過。惡意 APL、APE、PNG 經 ape-core 處理時 ASan 沒有任何報告；`sdk_seek_repro` 直接呼叫 SDK 時回報 heap-buffer-overflow（重現第 7 項），正常檔案則沒有報告。
+
+## 9. GUI 驗收時的介面修正（0.1.1，2026-11-30）
+
+| 項目 | 實作 | 確認 |
+|---|---|---|
+| 欄位名稱與值超出寬度時顯示「…」，滑鼠停留顯示完整內容 | Slint 1.19.1 的 `LineEdit` 不支援省略號：未編輯時顯示外觀相近的顯示框（`Text` 的 `overflow: elide`＋`Tooltip`），點一下或以 Tab 移到上面時換成 `LineEdit`，失去焦點後換回。`Tooltip` 的 `text` 是 styled-text（需 `@markdown`，會解讀標籤值中的 `*`、`_`、`[`），因此改用自訂內容以純文字顯示 | 截圖：日文、繁中、英文三種介面的長名稱與長值（含繁中、日文）都以「…」截斷；tooltip 由使用者確認 |
+| 標準欄位固定在前、其他依名稱排序 | `display_order()`：Title、Artist、Album、Album Artist、Year、Track、Genre、Disc、Composer、Conductor、Comment、Publisher、Copyright、ISRC，其他依名稱（不分大小寫）。只是畫面列號到原始列的對照表，`rows_` 維持檔案中的順序；新增的列放在最後，編輯中不重新排序 | `gui_logic_tests`（排序結果、rows 不變、經畫面位置編輯與直接編輯的 TagEdit 相同）；截圖 |
+| 沒編輯過的檔案不得判定為已變更 | 「已變更」改由 `has_changes()` 比對畫面內容與檔案：改了又改回、新增空白列或只有名稱的列、刪除不存在的封面都不算變更 | `gui_logic_tests`；截圖：開啟後「儲存」為停用 |
+| 只能檢視的檔案 | 欄位與刪除按鈕在 `blocked` 時也停用（原本只停用新增與儲存） | 截圖：舊版 3.97（英文）、APL（繁中） |
+
+**存檔時的欄位順序**：顯示排序不會傳到存檔，沒有編輯就不寫檔。但 SDK 13.50 的 `CAPETag::Save` 每次存檔都會依欄位大小重新排序（`SortFields`，官方 MAC.exe 相同），所以只要按下儲存，檔案中的欄位順序就會變成 SDK 的大小順序，這是 0.1.0 起就有的 SDK 行為，與這次的顯示排序無關。若要保留原始順序，需要由 ape-core 自行寫出標籤、不經過 SDK 的 `Save`，尚未實作。
+
+**驗收用測試檔**：`pwsh -File tests\make-gui-acceptance.ps1` 產生到 `out\gui-acceptance\`：`舊版 3.97.ape`、`APL\連結.apl`、`長欄位與排序.ape`、`封面 大圖.ape`（1200×800）、`封面 小圖.ape`（200×200）。GUI 以 `--open <檔案>` 直接在標籤頁開啟；`APE_STUDIO_TEST_COVER_SCALER_FAIL=1` 模擬封面縮圖失敗。
+
+**測試**：gui（含 GUI 與 CLI 輸出逐位元組一致）與 translations 兩組通過；`gui_logic_tests` 另外執行通過（新增 13 項）。依指示未重跑其他測試組與 MSI 升級測試。

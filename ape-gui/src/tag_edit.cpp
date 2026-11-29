@@ -82,6 +82,66 @@ std::vector<TagRowState> rows_from_tags(const ape::TagInfo& info)
     return rows;
 }
 
+namespace {
+
+constexpr std::string_view kStandardFieldOrder[] = {
+    "Title",    "Artist",    "Album",   "Album Artist", "Year",      "Track", "Genre",
+    "Disc",     "Composer",  "Conductor", "Comment",    "Publisher", "Copyright", "ISRC",
+};
+
+std::size_t standard_rank(std::string_view name)
+{
+    for (std::size_t i = 0; i < std::size(kStandardFieldOrder); ++i) {
+        if (iequals(name, kStandardFieldOrder[i]))
+            return i;
+    }
+    return std::size(kStandardFieldOrder);
+}
+
+bool contains_field(const ape::TagInfo& info, std::string_view name)
+{
+    return find_field(info, name) != nullptr;
+}
+
+} // namespace
+
+std::vector<std::size_t> display_order(const std::vector<TagRowState>& rows)
+{
+    std::vector<std::size_t> order(rows.size());
+    for (std::size_t i = 0; i < order.size(); ++i)
+        order[i] = i;
+    std::ranges::stable_sort(order, [&](std::size_t a, std::size_t b) {
+        const auto ra = standard_rank(rows[a].name);
+        const auto rb = standard_rank(rows[b].name);
+        if (ra != rb)
+            return ra < rb;
+        if (ra < std::size(kStandardFieldOrder))
+            return false;
+        return lower(rows[a].name) < lower(rows[b].name);
+    });
+    return order;
+}
+
+bool has_changes(const ape::TagInfo& original, const std::vector<TagRowState>& rows, const PendingCovers& covers,
+                 const PendingCuesheet& cuesheet)
+{
+    // 損毀的標籤存檔時一律整個重寫；判斷「是否有變更」時以一般情況比較
+    ape::TagInfo info = original;
+    info.corrupt = false;
+    const auto edit = build_tag_edit(info, rows, covers, cuesheet, false);
+    if (std::ranges::any_of(edit.remove, [&](const std::string& name) { return contains_field(info, name); }))
+        return true;
+    if (std::ranges::any_of(edit.set_text, [&](const ape::TagEdit::Text& t) {
+            return !t.values.empty() || contains_field(info, t.name);
+        }))
+        return true;
+    // 封面：與原本相同的資料不算變更
+    return std::ranges::any_of(edit.set_binary, [&](const ape::TagEdit::Binary& b) {
+        const auto* f = find_field(info, b.name);
+        return f == nullptr || f->data != b.data;
+    });
+}
+
 ape::TagEdit build_tag_edit(const ape::TagInfo& original, const std::vector<TagRowState>& rows,
                             const PendingCovers& covers, const PendingCuesheet& cuesheet, bool keep_id3v1)
 {

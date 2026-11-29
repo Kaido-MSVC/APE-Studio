@@ -66,8 +66,9 @@ GUI 測試以 `ape-studio.exe --self-test` 執行，並以環境變數 `APE_STUD
 - `APE_STUDIO_TEST_RENDER_FAIL=preflight`：模擬 D3D12 預檢失敗。
 - `APE_STUDIO_TEST_RENDER_FAIL=startup`：模擬 Skia 啟動中途失敗（程序立即結束，下次啟動自動改用 femtovg）。
 - `APE_GUI_KEEP_OPEN=1`：自我測試結束後不關閉視窗（截圖用）。
+- `APE_STUDIO_TEST_COVER_SCALER_FAIL=1`：封面預覽的縮圖步驟一律失敗（確認需要縮圖的封面改顯示預設圖）。
 
-GUI 也接受 `--renderer=skia|femtovg`、`--lang`、`--theme light|dark|system`、`--transparency glass|mica|off`、`--page queue|tags|info|settings|about`。
+GUI 也接受 `--renderer=skia|femtovg`、`--lang`、`--theme light|dark|system`、`--transparency glass|mica|off`、`--page queue|tags|info|settings|about`、`--open <APE 或 APL 檔>`（在標籤頁開啟）。標籤頁人工驗收用的測試檔可用 `pwsh -File tests\make-gui-acceptance.ps1` 產生（輸出在 `out\gui-acceptance\`）。
 
 ## 翻譯
 

@@ -63,29 +63,37 @@ void TagController::wire()
         if (auto file = pick_file(ctx_.hwnd(), ctx_.settings.last_tag_folder, ape_filters()))
             load(*file);
     });
+    // 畫面的列號經 order_ 對應到 rows_（檔案中的順序）
     t.on_edit_name([this](int index, slint::SharedString text) {
-        if (index >= 0 && static_cast<std::size_t>(index) < rows_.size()) {
-            rows_[static_cast<std::size_t>(index)].name = std::string(std::string_view(text));
-            set_dirty(true);
+        if (const auto row = row_index(index)) {
+            rows_[*row].name = std::string(std::string_view(text));
+            update_dirty();
         }
     });
     t.on_edit_value([this](int index, slint::SharedString text) {
-        if (index >= 0 && static_cast<std::size_t>(index) < rows_.size()) {
-            rows_[static_cast<std::size_t>(index)].value = std::string(std::string_view(text));
-            set_dirty(true);
+        if (const auto row = row_index(index)) {
+            rows_[*row].value = std::string(std::string_view(text));
+            update_dirty();
         }
     });
     t.on_remove_row([this](int index) {
-        if (index >= 0 && static_cast<std::size_t>(index) < rows_.size()) {
-            rows_.erase(rows_.begin() + index);
+        if (const auto row = row_index(index)) {
+            rows_.erase(rows_.begin() + static_cast<std::ptrdiff_t>(*row));
+            order_.erase(order_.begin() + index);
+            for (auto& i : order_) {
+                if (i > *row)
+                    --i;
+            }
             push_rows();
-            set_dirty(true);
+            update_dirty();
         }
     });
     t.on_add_row([this] {
+        // 新的列放在畫面最後；排序只在載入時進行，編輯中列不會跳動
         rows_.push_back(TagRowState{});
+        order_.push_back(rows_.size() - 1);
         push_rows();
-        set_dirty(true);
+        update_dirty();
     });
     t.on_cover_slot_changed([this] { update_cover(); });
     t.on_set_cover([this] {
@@ -111,14 +119,14 @@ void TagController::wire()
                 }
                 pending_covers_[field] = std::move(*value);
                 update_cover();
-                set_dirty(true);
+                update_dirty();
             });
         });
     });
     t.on_remove_cover([this] {
         pending_covers_[cover_field()] = std::nullopt;
         update_cover();
-        set_dirty(true);
+        update_dirty();
     });
     t.on_export_cover([this] {
         const std::string field = cover_field();
@@ -177,7 +185,7 @@ void TagController::wire()
                 }
                 pending_cuesheet_ = std::optional<std::string>(std::move(text->utf8));
                 update_cuesheet_text();
-                set_dirty(true);
+                update_dirty();
                 set_message(trf("Imported {0} as {1}. Save to write it to the file.", ape::path_to_utf8(cue.filename()),
                                 text->encoding),
                             false);
@@ -215,7 +223,7 @@ void TagController::wire()
     t.on_remove_cue([this] {
         pending_cuesheet_.emplace(std::nullopt);
         update_cuesheet_text();
-        set_dirty(true);
+        update_dirty();
     });
     t.on_save([this] {
         // 欄位名稱檢查在 GUI 執行緒先做（很快），寫入在背景
@@ -296,6 +304,7 @@ void TagController::load(const fs::path& file)
                 file_.clear();
                 original_ = {};
                 rows_.clear();
+                order_.clear();
                 push_rows();
                 ctx_.ui->global<Tags>().set_loaded(false);
                 set_message(info.error().message, true);
@@ -313,6 +322,7 @@ void TagController::apply_loaded(fs::path file, ape::TagInfo info, bool blocked,
     pending_covers_.clear();
     pending_cuesheet_.reset();
     rows_ = rows_from_tags(original_);
+    order_ = display_order(rows_);
 
     const auto& t = ctx_.ui->global<Tags>();
     t.set_loaded(true);
@@ -330,7 +340,8 @@ void TagController::apply_loaded(fs::path file, ape::TagInfo info, bool blocked,
 void TagController::push_rows()
 {
     model_->clear();
-    for (const auto& row : rows_) {
+    for (const auto index : order_) {
+        const auto& row = rows_[index];
         TagRow item;
         item.name = to_ss(row.name);
         item.value = to_ss(row.value);
@@ -429,6 +440,18 @@ void TagController::update_cuesheet_text()
 ape::TagEdit TagController::build_edit() const
 {
     return build_tag_edit(original_, rows_, pending_covers_, pending_cuesheet_, ctx_.settings.keep_id3v1);
+}
+
+std::optional<std::size_t> TagController::row_index(int display_index) const
+{
+    if (display_index < 0 || static_cast<std::size_t>(display_index) >= order_.size())
+        return std::nullopt;
+    return order_[static_cast<std::size_t>(display_index)];
+}
+
+void TagController::update_dirty()
+{
+    set_dirty(has_changes(original_, rows_, pending_covers_, pending_cuesheet_));
 }
 
 void TagController::set_dirty(bool dirty)
