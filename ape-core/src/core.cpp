@@ -4,42 +4,62 @@
 #include "All.h"
 #include "MACLib.h"
 
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+
+#include <algorithm>
 #include <array>
+#include <atomic>
+#include <format>
 #include <memory>
+#include <thread>
 #include <utility>
 
+namespace fs = std::filesystem;
+
 namespace ape {
+
+static_assert(errc::cancelled == APE_ERROR_USER_STOPPED_PROCESSING);
+
 namespace {
 
-std::string error_message(int code)
-{
-    switch (code) {
-    case APE_ERROR_SUCCESS: return "成功";
-    case APE_ERROR_IO_READ: return "讀取檔案失敗";
-    case APE_ERROR_IO_WRITE: return "寫入檔案失敗";
-    case APE_ERROR_INVALID_INPUT_FILE: return "無效的輸入檔";
-    case APE_ERROR_INVALID_OUTPUT_FILE: return "無法建立輸出檔";
-    case APE_ERROR_INPUT_FILE_TOO_LARGE: return "輸入檔過大";
-    case APE_ERROR_INPUT_FILE_UNSUPPORTED_BIT_DEPTH: return "不支援的位元深度";
-    case APE_ERROR_INPUT_FILE_UNSUPPORTED_SAMPLE_RATE: return "不支援的取樣率";
-    case APE_ERROR_INPUT_FILE_UNSUPPORTED_CHANNEL_COUNT: return "不支援的聲道數";
-    case APE_ERROR_INPUT_FILE_TOO_SMALL: return "輸入檔過小";
-    case APE_ERROR_INVALID_CHECKSUM: return "檢查碼不符";
-    case APE_ERROR_DECOMPRESSING_FRAME: return "解壓縮音框失敗";
-    case APE_ERROR_UNSUPPORTED_FILE_TYPE: return "不支援的檔案類型";
-    case APE_ERROR_UNSUPPORTED_FILE_VERSION: return "不支援的檔案版本";
-    case APE_ERROR_OPENING_FILE_IN_USE: return "檔案使用中";
-    case APE_ERROR_INSUFFICIENT_MEMORY: return "記憶體不足";
-    case APE_ERROR_USER_STOPPED_PROCESSING: return "已取消";
-    case APE_ERROR_BAD_PARAMETER: return "參數錯誤";
-    default: return "未知錯誤";
-    }
-}
+struct ErrorEntry {
+    int code;
+    std::string_view id;
+    std::string_view message;
+};
 
-Error make_error(int code)
-{
-    return Error{code, error_message(code)};
-}
+constexpr std::array kErrors{
+    ErrorEntry{APE_ERROR_SUCCESS, "success", "成功"},
+    ErrorEntry{APE_ERROR_IO_READ, "io_read", "讀取檔案失敗"},
+    ErrorEntry{APE_ERROR_IO_WRITE, "io_write", "寫入檔案失敗"},
+    ErrorEntry{APE_ERROR_INVALID_INPUT_FILE, "invalid_input_file", "無效的輸入檔"},
+    ErrorEntry{APE_ERROR_INVALID_OUTPUT_FILE, "invalid_output_file", "無法建立輸出檔"},
+    ErrorEntry{APE_ERROR_INPUT_FILE_TOO_LARGE, "input_file_too_large", "輸入檔過大"},
+    ErrorEntry{APE_ERROR_INPUT_FILE_UNSUPPORTED_BIT_DEPTH, "unsupported_bit_depth", "不支援的位元深度"},
+    ErrorEntry{APE_ERROR_INPUT_FILE_UNSUPPORTED_SAMPLE_RATE, "unsupported_sample_rate", "不支援的取樣率"},
+    ErrorEntry{APE_ERROR_INPUT_FILE_UNSUPPORTED_CHANNEL_COUNT, "unsupported_channel_count", "不支援的聲道數"},
+    ErrorEntry{APE_ERROR_INPUT_FILE_TOO_SMALL, "input_file_too_small", "輸入檔過小"},
+    ErrorEntry{APE_ERROR_INVALID_CHECKSUM, "invalid_checksum", "檢查碼不符，檔案可能已損毀"},
+    ErrorEntry{APE_ERROR_DECOMPRESSING_FRAME, "decompressing_frame", "解壓縮音框失敗，檔案可能已損毀"},
+    ErrorEntry{APE_ERROR_INITIALIZING_UNMAC, "initializing_unmac", "無法初始化解碼器"},
+    ErrorEntry{APE_ERROR_INVALID_FUNCTION_PARAMETER, "invalid_function_parameter", "函式參數錯誤"},
+    ErrorEntry{APE_ERROR_UNSUPPORTED_FILE_TYPE, "unsupported_file_type", "不支援的檔案類型"},
+    ErrorEntry{APE_ERROR_UNSUPPORTED_FILE_VERSION, "unsupported_file_version", "不支援的檔案版本"},
+    ErrorEntry{APE_ERROR_OPENING_FILE_IN_USE, "file_in_use", "檔案使用中"},
+    ErrorEntry{APE_ERROR_UAC_PERMISSION, "permission_denied", "權限不足"},
+    ErrorEntry{APE_ERROR_INSUFFICIENT_MEMORY, "insufficient_memory", "記憶體不足"},
+    ErrorEntry{APE_ERROR_USER_STOPPED_PROCESSING, "cancelled", "已取消"},
+    ErrorEntry{APE_ERROR_SKIPPED, "already_target_format", "已是目標格式版本與壓縮等級，不需處理"},
+    ErrorEntry{APE_ERROR_BAD_PARAMETER, "bad_parameter", "參數錯誤"},
+    ErrorEntry{APE_ERROR_APE_COMPRESS_TOO_MUCH_DATA, "too_much_data", "資料量超過上限"},
+    ErrorEntry{errc::output_exists, "output_exists", "輸出檔已存在"},
+    ErrorEntry{errc::output_same_as_input, "output_same_as_input", "輸出檔與輸入檔相同"},
+    ErrorEntry{errc::output_directory, "output_directory", "無法建立或使用輸出資料夾"},
+    ErrorEntry{errc::commit_output, "commit_output", "無法完成輸出檔（改名失敗）"},
+    ErrorEntry{errc::input_not_found, "input_not_found", "找不到輸入檔"},
+};
 
 struct Level {
     std::string_view name;
@@ -54,7 +74,181 @@ constexpr std::array kLevels{
     Level{"insane", CompressionLevel::insane},
 };
 
+// SDK 進度與取消的橋接
+class ProgressBridge final : public APE::IAPEProgressCallback {
+public:
+    explicit ProgressBridge(const RunOptions& options) : options_(options) {}
+
+    void Progress(int percentage_x1000) override
+    {
+        if (options_.progress)
+            options_.progress(static_cast<double>(percentage_x1000) / 100000.0);
+    }
+
+    int GetKillFlag() override
+    {
+        return options_.stop.stop_requested() ? APE_KILL_FLAG_STOP : APE_KILL_FLAG_CONTINUE;
+    }
+
+    APE::CAPEProgressCallbackInfo* info() { return &info_; }
+
+private:
+    const RunOptions& options_;
+    APE::CAPEProgressCallbackInfo info_{this, nullptr, nullptr, nullptr};
+};
+
+OpResult failure(int code, fs::path output = {}, std::string detail = {})
+{
+    OpResult result;
+    result.status = code == APE_ERROR_USER_STOPPED_PROCESSING ? Status::cancelled : Status::failed;
+    result.output = std::move(output);
+    result.error = make_error(code, std::move(detail));
+    return result;
+}
+
+int clamp_threads(int threads)
+{
+    return std::clamp(threads, 1, 32);  // SDK 的 GetNumberThreads 上限為 32
+}
+
+// 在輸出資料夾建立唯一的暫存檔名；成功後才改名為正式檔名，失敗或取消時刪除。
+fs::path temp_path_for(const fs::path& final_path)
+{
+    static std::atomic<unsigned> counter{0};
+    const auto name = std::format(L".{}.apestudio-{}-{}.tmp", final_path.filename().native(),
+                                  GetCurrentProcessId(), counter.fetch_add(1));
+    return final_path.parent_path() / name;
+}
+
+void remove_quietly(const fs::path& path)
+{
+    std::error_code ignored;
+    fs::remove(path, ignored);
+}
+
+// 開始處理前的檢查；回傳值有內容表示不需（或不能）處理
+std::optional<OpResult> precheck(const fs::path& input, const fs::path& output, OverwritePolicy policy,
+                                 const RunOptions& options)
+{
+    if (options.stop.stop_requested())
+        return failure(APE_ERROR_USER_STOPPED_PROCESSING, output);
+
+    std::error_code ec;
+    if (!fs::is_regular_file(input, ec))
+        return failure(errc::input_not_found, output, path_to_utf8(input));
+
+    if (fs::exists(output, ec)) {
+        if (fs::is_directory(output, ec))
+            return failure(errc::output_directory, output, path_to_utf8(output));
+        if (fs::equivalent(input, output, ec))
+            return failure(errc::output_same_as_input, output);
+        if (policy == OverwritePolicy::fail)
+            return failure(errc::output_exists, output, path_to_utf8(output));
+        if (policy == OverwritePolicy::skip) {
+            OpResult skipped;
+            skipped.status = Status::skipped;
+            skipped.output = output;
+            skipped.error = make_error(errc::output_exists, path_to_utf8(output));
+            return skipped;
+        }
+    }
+
+    const fs::path parent = output.parent_path();
+    if (!parent.empty() && !fs::exists(parent, ec)) {
+        fs::create_directories(parent, ec);
+        if (ec)
+            return failure(errc::output_directory, output, path_to_utf8(parent));
+    }
+    return std::nullopt;
+}
+
+fs::path numbered_name(const fs::path& path, int n)
+{
+    fs::path result = path.parent_path() / std::format(L"{} ({})", path.stem().native(), n);
+    result += path.extension();
+    return result;
+}
+
+// 把暫存檔改名為正式輸出檔
+OpResult commit(const fs::path& temp, const fs::path& final_path, OverwritePolicy policy)
+{
+    OpResult result;
+    result.output = final_path;
+
+    if (policy == OverwritePolicy::overwrite) {
+        if (MoveFileExW(temp.c_str(), final_path.c_str(), MOVEFILE_REPLACE_EXISTING))
+            return result;
+        remove_quietly(temp);
+        return failure(errc::commit_output, final_path, std::format("Win32 錯誤 {}", GetLastError()));
+    }
+
+    // 其餘政策不取代既有檔案；MoveFileExW 不帶 REPLACE_EXISTING 時，目的檔存在會直接失敗，
+    // 可避免兩個平行工作寫到同一檔名時互相覆蓋。
+    for (int n = 0; n < 10000; ++n) {
+        const fs::path candidate = n == 0 ? final_path : numbered_name(final_path, n);
+        if (MoveFileExW(temp.c_str(), candidate.c_str(), 0)) {
+            result.output = candidate;
+            return result;
+        }
+        const DWORD error = GetLastError();
+        if (error != ERROR_ALREADY_EXISTS && error != ERROR_FILE_EXISTS) {
+            remove_quietly(temp);
+            return failure(errc::commit_output, final_path, std::format("Win32 錯誤 {}", error));
+        }
+        if (policy != OverwritePolicy::rename)
+            break;
+    }
+
+    remove_quietly(temp);
+    if (policy == OverwritePolicy::skip) {
+        result.status = Status::skipped;
+        result.error = make_error(errc::output_exists, path_to_utf8(final_path));
+        return result;
+    }
+    return failure(errc::output_exists, final_path, path_to_utf8(final_path));
+}
+
+// 共用流程：檢查 → 寫入暫存檔 → 改名
+template <typename Fn>
+OpResult write_with_temp(const fs::path& input, const fs::path& output, OverwritePolicy policy,
+                         const RunOptions& options, Fn&& run_sdk)
+{
+    if (auto early = precheck(input, output, policy, options))
+        return *std::move(early);
+
+    const fs::path temp = temp_path_for(output);
+    ProgressBridge bridge(options);
+    const int code = run_sdk(temp, bridge.info());
+    if (code != APE_ERROR_SUCCESS) {
+        remove_quietly(temp);
+        if (code == APE_ERROR_SKIPPED) {
+            OpResult skipped;
+            skipped.status = Status::skipped;
+            skipped.output = output;
+            skipped.error = make_error(code);
+            return skipped;
+        }
+        return failure(code, output);
+    }
+    return commit(temp, output, policy);
+}
+
 } // namespace
+
+Error make_error(int code, std::string detail)
+{
+    Error error{code, "unknown", "未知錯誤"};
+    for (const auto& entry : kErrors) {
+        if (entry.code == code) {
+            error.id = entry.id;
+            error.message = entry.message;
+            break;
+        }
+    }
+    if (!detail.empty())
+        error.message += std::format("：{}", detail);
+    return error;
+}
 
 std::optional<CompressionLevel> parse_compression_level(std::string_view name)
 {
@@ -74,8 +268,49 @@ std::string_view compression_level_name(int sdk_level)
     return "unknown";
 }
 
-std::expected<FileInfo, Error> read_info(const std::filesystem::path& ape_file)
+std::optional<OverwritePolicy> parse_overwrite_policy(std::string_view name)
 {
+    if (name == "fail") return OverwritePolicy::fail;
+    if (name == "overwrite") return OverwritePolicy::overwrite;
+    if (name == "skip") return OverwritePolicy::skip;
+    if (name == "rename") return OverwritePolicy::rename;
+    return std::nullopt;
+}
+
+std::optional<VerifyMode> parse_verify_mode(std::string_view name)
+{
+    if (name == "quick") return VerifyMode::quick;
+    if (name == "full") return VerifyMode::full;
+    return std::nullopt;
+}
+
+std::string_view status_name(Status status)
+{
+    switch (status) {
+    case Status::ok: return "ok";
+    case Status::skipped: return "skipped";
+    case Status::failed: return "failed";
+    case Status::invalid: return "invalid";
+    case Status::cancelled: return "cancelled";
+    }
+    return "unknown";
+}
+
+std::string_view container_extension(int format_flags)
+{
+    if (format_flags & APE_FORMAT_FLAG_AIFF) return ".aiff";
+    if (format_flags & APE_FORMAT_FLAG_W64) return ".w64";
+    if (format_flags & APE_FORMAT_FLAG_SND) return ".snd";
+    if (format_flags & APE_FORMAT_FLAG_CAF) return ".caf";
+    return ".wav";
+}
+
+std::expected<FileInfo, Error> read_info(const fs::path& ape_file)
+{
+    std::error_code ec;
+    if (!fs::is_regular_file(ape_file, ec))
+        return std::unexpected(make_error(errc::input_not_found, path_to_utf8(ape_file)));
+
     int error = APE_ERROR_SUCCESS;
     std::unique_ptr<APE::IAPEDecompress> decoder(
         CreateIAPEDecompress(ape_file.c_str(), &error, true, true, false));
@@ -87,6 +322,7 @@ std::expected<FileInfo, Error> read_info(const std::filesystem::path& ape_file)
 
     FileInfo info;
     info.file_version = static_cast<int>(get(F::APE_INFO_FILE_VERSION));
+    info.program_version = static_cast<int>(get(F::APE_INFO_PROGRAM_VERSION));
     info.compression_level = static_cast<int>(get(F::APE_INFO_COMPRESSION_LEVEL));
     info.format_flags = static_cast<int>(get(F::APE_INFO_FORMAT_FLAGS));
     info.sample_rate = static_cast<int>(get(F::APE_INFO_SAMPLE_RATE));
@@ -98,19 +334,120 @@ std::expected<FileInfo, Error> read_info(const std::filesystem::path& ape_file)
     info.wav_total_bytes = get(F::APE_INFO_WAV_TOTAL_BYTES);
     info.ape_total_bytes = get(F::APE_INFO_APE_TOTAL_BYTES);
     info.floating_point = (info.format_flags & APE_FORMAT_FLAG_FLOATING_POINT) != 0;
+    // 與 SDK VerifyFileW2 的判斷一致：3.98 以上且非 APL 才能快速驗證
+    info.quick_verify_supported = info.file_version >= 3980 && get(F::APE_INFO_APL) == 0;
+    info.container = container_extension(info.format_flags).substr(1);
+    if (info.program_version < 0)
+        info.program_version = 0;
     return info;
 }
 
-std::expected<void, Error> encode_file(const std::filesystem::path& input,
-                                       const std::filesystem::path& output,
-                                       CompressionLevel level,
-                                       int threads)
+OpResult encode_file(const fs::path& input, const fs::path& output, CompressionLevel level,
+                     OverwritePolicy policy, const RunOptions& options)
 {
-    const int result = CompressFileW2(input.c_str(), output.c_str(),
-                                      std::to_underlying(level), nullptr, threads);
-    if (result != APE_ERROR_SUCCESS)
-        return std::unexpected(make_error(result));
-    return {};
+    return write_with_temp(input, output, policy, options,
+                           [&](const fs::path& temp, APE::CAPEProgressCallbackInfo* progress) {
+                               return CompressFileW2(input.c_str(), temp.c_str(),
+                                                     std::to_underlying(level), progress,
+                                                     clamp_threads(options.threads));
+                           });
+}
+
+OpResult decode_file(const fs::path& input, const fs::path& output, OverwritePolicy policy,
+                     const RunOptions& options)
+{
+    return write_with_temp(input, output, policy, options,
+                           [&](const fs::path& temp, APE::CAPEProgressCallbackInfo* progress) {
+                               return DecompressFileW2(input.c_str(), temp.c_str(), progress,
+                                                       clamp_threads(options.threads));
+                           });
+}
+
+OpResult convert_file(const fs::path& input, const fs::path& output, CompressionLevel level,
+                      OverwritePolicy policy, const RunOptions& options)
+{
+    return write_with_temp(input, output, policy, options,
+                           [&](const fs::path& temp, APE::CAPEProgressCallbackInfo* progress) {
+                               return ConvertFileW2(input.c_str(), temp.c_str(),
+                                                    std::to_underlying(level), progress,
+                                                    clamp_threads(options.threads));
+                           });
+}
+
+OpResult verify_file(const fs::path& input, VerifyMode mode, const RunOptions& options)
+{
+    if (options.stop.stop_requested())
+        return failure(APE_ERROR_USER_STOPPED_PROCESSING);
+
+    const auto info = read_info(input);
+    if (!info)
+        return OpResult{Status::failed, {}, info.error(), mode};
+
+    OpResult result;
+    result.verify_mode_used =
+        mode == VerifyMode::quick && info->quick_verify_supported ? VerifyMode::quick : VerifyMode::full;
+
+    ProgressBridge bridge(options);
+    const int code = VerifyFileW2(input.c_str(), bridge.info(), result.verify_mode_used == VerifyMode::quick,
+                                  clamp_threads(options.threads));
+    switch (code) {
+    case APE_ERROR_SUCCESS:
+        break;
+    case APE_ERROR_USER_STOPPED_PROCESSING:
+        result.status = Status::cancelled;
+        result.error = make_error(code);
+        break;
+    case APE_ERROR_INVALID_CHECKSUM:
+    case APE_ERROR_DECOMPRESSING_FRAME:
+    case APE_ERROR_IO_READ:  // 檔案被截斷時，讀取音框資料會失敗
+        result.status = Status::invalid;
+        result.error = make_error(code);
+        break;
+    default:
+        result.status = Status::failed;
+        result.error = make_error(code);
+        break;
+    }
+    return result;
+}
+
+int logical_processor_count()
+{
+    return std::max(1, static_cast<int>(std::thread::hardware_concurrency()));
+}
+
+int plan_parallel_jobs(int requested_jobs, int threads_per_job, int logical_processors)
+{
+    const int threads = std::max(1, threads_per_job);
+    const int cap = std::max(1, std::max(1, logical_processors) / threads);
+    return requested_jobs <= 0 ? cap : std::min(requested_jobs, cap);
+}
+
+std::string to_utf8(std::wstring_view text)
+{
+    if (text.empty())
+        return {};
+    const int size = WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0,
+                                         nullptr, nullptr);
+    std::string result(static_cast<std::size_t>(size), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), result.data(), size, nullptr,
+                        nullptr);
+    return result;
+}
+
+std::string path_to_utf8(const fs::path& path)
+{
+    return to_utf8(path.native());
+}
+
+std::wstring from_utf8(std::string_view text)
+{
+    if (text.empty())
+        return {};
+    const int size = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+    std::wstring result(static_cast<std::size_t>(size), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), result.data(), size);
+    return result;
 }
 
 std::string_view sdk_version()

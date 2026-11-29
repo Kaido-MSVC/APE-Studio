@@ -217,7 +217,7 @@ Skia 在 Windows 上透過 wgpu 使用 D3D12（相依 `d3d12.dll`、`D3DCOMPILER
 因此採用三層處理：
 
 1. **啟動前預檢**：呼叫 `select_backend` 前，先以 `D3D12CreateDevice(預設介面卡, D3D_FEATURE_LEVEL_11_0)` 檢查 D3D12 是否可用。失敗就直接選 femtovg。
-2. **啟動標記**：選用 Skia 前，在 `%LOCALAPPDATA%\APE Studio\` 寫入啟動標記檔（內容為渲染器名稱與程式版本）；事件迴圈開始執行、主視窗顯示後，以 `slint::Timer` 延遲約 2 秒刪除。下次啟動時若標記仍在，表示上次 Skia 啟動中途失敗，本次自動改用 femtovg，並在設定頁提示。
+2. **啟動標記**：選用 Skia 前，在 `%LOCALAPPDATA%\APE Studio\` 寫入啟動標記檔（內容為渲染器名稱與程式版本）；事件迴圈開始執行、主視窗顯示後，以 `slint::Timer` 延遲約 2 秒刪除。下次啟動時若標記仍在，表示上次 Skia 啟動中途失敗，本次自動改用 femtovg。此時設定頁的渲染器區塊須顯示提示「上次啟動失敗，已改用 femtovg」，並提供「重新嘗試 Skia」按鈕；按下後清除失敗紀錄，下次啟動時重新嘗試 Skia（不另建探測子程序）。
 3. **手動指定**：設定頁提供「渲染器：自動（預設）／Skia／femtovg」；另支援命令列參數 `--renderer=skia|femtovg` 供疑難排解。使用者手動選 Skia 時仍執行第 1 層預檢，失敗時改用 femtovg 並提示。
 
 - 自動改用 femtovg 後，記錄失敗原因與時間；程式版本變更或使用者在設定頁按「重新嘗試 Skia」時，清除紀錄並重新嘗試。

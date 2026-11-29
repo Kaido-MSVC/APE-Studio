@@ -27,7 +27,18 @@ build.cmd debug
 build.cmd release-cli
 ```
 
-產物輸出到 `out\build\<preset>\bin\`。
+產物輸出到 `out\build\<preset>\bin\`。CLI 用法見 [`docs/cli.md`](docs/cli.md)。
+
+## 測試
+
+```cmd
+cd out\build\release
+ctest --output-on-failure
+```
+
+- 需要 PowerShell 7（`pwsh`）。測試資料由 `wavtool` 產生，輸出在 `out\build\release\test-work\`。
+- 交叉驗證使用官方發布版 Monkey's Audio 13.50 的 `MAC.exe`，預設路徑 `D:\Program Files\Monkey's Audio x64\MAC.exe`，可用 CMake 快取變數 `APE_STUDIO_OFFICIAL_MAC` 變更。測試會先確認版本為 13.50 且數位簽章有效；不符或找不到時，改用 SDK 原始碼編出的 `MAC.exe`（備援），並在結果中註明。
+- 測試只讀取官方安裝資料夾，不在其中寫入任何檔案。
 
 ## 授權
 

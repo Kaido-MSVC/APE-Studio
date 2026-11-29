@@ -29,5 +29,6 @@ if(APE_STUDIO_BUILD_GUI)
 endif()
 
 if(APE_STUDIO_BUILD_TESTS)
+    enable_testing()
     add_subdirectory(tests)
 endif()

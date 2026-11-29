@@ -1,0 +1,181 @@
+# ape-studio-cli 使用說明
+
+`ape-studio-cli.exe` 是 APE Studio 的命令列工具，與 GUI 共用同一個核心（`ape-core`，Monkey's Audio SDK 13.50）。CLI 以靜態 CRT 連結，不需要另外安裝 VC++ Runtime。
+
+```
+ape-studio-cli <子命令> [選項] <輸入...>
+```
+
+| 子命令 | 用途 |
+|---|---|
+| `encode` | 未壓縮音訊（WAV／RF64、AIFF、W64、SND、CAF）轉 APE |
+| `decode` | APE 還原為原始容器格式（編碼時是 AIFF，解碼就還原成 AIFF） |
+| `convert` | APE 重新壓縮或變更壓縮等級，保留 APE 標籤 |
+| `verify` | 驗證 APE 檔案完整性，不寫入任何檔案 |
+| `info` | 顯示 APE 檔案資訊 |
+| `help [子命令]` | 顯示說明 |
+| `version [--json]` | 顯示版本 |
+
+標籤操作（`tag`）於階段 B 加入。
+
+## 輸入
+
+- 可以指定多個檔案或資料夾。
+- 資料夾只處理對應副檔名的檔案：`encode` 為 `.wav .wave .rf64 .aif .aiff .aifc .w64 .snd .au .caf`，其他子命令為 `.ape`。加 `-r` 包含子資料夾。
+- 直接指定的檔案不檢查副檔名，格式由 SDK 依檔頭判斷。
+- 同一個檔案重複指定時只處理一次。
+
+## 選項
+
+| 選項 | 適用 | 說明 |
+|---|---|---|
+| `-o`, `--output <路徑>` | encode、decode、convert | 只有一個輸入檔時可指定輸出檔名；其他情況視為輸出資料夾（不存在時自動建立）。路徑以 `\` 結尾也視為資料夾。省略時輸出到輸入檔旁。`convert` 必須指定。 |
+| `--overwrite <政策>` | encode、decode、convert | `fail`（預設，輸出檔已存在就失敗）、`overwrite`、`skip`、`rename`（改名為「檔名 (1).ext」） |
+| `-l`, `--level <等級>` | encode、convert | `fast`、`normal`（預設）、`high`、`extra-high`、`insane` |
+| `--mode <模式>` | verify | `full`（預設，完整解碼）、`quick`（比對檔案內的 MD5；3.98 以前的舊檔與 APL 會自動改用 full） |
+| `-j`, `--jobs <數量>` | 除 info 外 | 同時處理的檔案數，預設自動 |
+| `-t`, `--threads <數量>` | 除 info 外 | 每個檔案使用的 SDK 執行緒數，預設 1，上限 32 |
+| `-r`, `--recursive` | 全部 | 輸入資料夾時包含子資料夾 |
+| `--json` | 全部 | 以 JSON 輸出結果 |
+
+選項值可寫成 `--level high` 或 `--level=high`。`--` 之後的參數一律視為輸入檔。
+
+平行工作數 × 每個工作的執行緒數不會超過邏輯處理器數；超過時自動減少平行工作數（至少 1 個）。
+
+輸出檔一律先寫入同一資料夾的暫存檔（`.<檔名>.apestudio-<程序>-<序號>.tmp`），完成後才改名為正式檔名；失敗或取消時刪除暫存檔。輸出檔與輸入檔是同一個檔案時一律拒絕，即使指定了 `overwrite`。
+
+## 結束代碼
+
+| 代碼 | 意義 |
+|---|---|
+| 0 | 全部成功（含依政策略過的項目） |
+| 1 | 至少一個項目失敗（找不到檔案、格式不支援、輸出檔已存在等） |
+| 2 | 參數錯誤 |
+| 3 | 驗證未通過（檔案損毀或檢查碼不符），且沒有其他失敗 |
+| 130 | 使用者按 Ctrl+C 取消 |
+
+批次處理時，部分項目失敗不會中止其他項目。
+
+## 取消
+
+按 Ctrl+C（或 Ctrl+Break、關閉主控台視窗）時，進行中的工作會在 SDK 下一次檢查取消旗標時停止，刪除暫存檔，尚未開始的項目標記為已取消，結束代碼為 130。
+
+## JSON 輸出
+
+加 `--json` 時，結果以 UTF-8 JSON 輸出到標準輸出，處理完全部項目後一次輸出；參數錯誤仍以文字輸出到標準錯誤（結束代碼 2）。
+
+`encode`／`decode`／`convert`／`verify`：
+
+```json
+{
+  "tool": "ape-studio-cli",
+  "version": "0.1.0",
+  "sdk_version": "13.50",
+  "command": "encode",
+  "jobs": 4,
+  "threads_per_job": 1,
+  "level": "normal",
+  "results": [
+    {
+      "input": "D:\\音樂\\a.wav",
+      "output": "D:\\音樂\\a.ape",
+      "status": "ok",
+      "error": null,
+      "elapsed_ms": 812
+    }
+  ],
+  "summary": { "total": 1, "ok": 1, "skipped": 0, "failed": 0, "invalid": 0, "cancelled": 0 },
+  "exit_code": 0
+}
+```
+
+- `status`：`ok`、`skipped`、`failed`、`invalid`（驗證未通過）、`cancelled`。
+- `error`：`{ "code": 數字, "id": "穩定識別字", "message": "說明" }`。腳本請以 `id` 判斷，`message` 文字可能調整。
+- `level` 只在 encode、convert 出現；`output` 不在 verify 出現；`mode`（實際使用的 `quick`／`full`）只在 verify 出現。
+- `skipped` 時 `error` 說明略過原因（例如 `output_exists`、`already_target_format`）。
+
+`info`：
+
+```json
+{
+  "command": "info",
+  "results": [
+    {
+      "input": "a.ape",
+      "status": "ok",
+      "error": null,
+      "info": {
+        "format_version": "3.99",
+        "format_version_raw": 3990,
+        "program_version": "13.50",
+        "program_version_raw": 13500,
+        "compression_level": "normal",
+        "compression_level_raw": 2000,
+        "container": "wav",
+        "sample_rate": 44100,
+        "bits_per_sample": 16,
+        "floating_point": false,
+        "channels": 2,
+        "total_blocks": 441000,
+        "length_ms": 10000,
+        "average_bitrate_kbps": 998,
+        "original_bytes": 1764044,
+        "ape_bytes": 1247716,
+        "compression_ratio": 0.7073,
+        "quick_verify_supported": true
+      }
+    }
+  ],
+  "exit_code": 0
+}
+```
+
+格式版本（APE 檔案格式）與編碼程式版本（編出此檔的 Monkey's Audio 版本）是兩個欄位；舊檔沒有編碼程式版本時 `program_version` 為空字串、`program_version_raw` 為 0。
+
+### 錯誤識別字
+
+| id | 代碼 | 說明 |
+|---|---|---|
+| `io_read` | 1000 | 讀取檔案失敗 |
+| `io_write` | 1001 | 寫入檔案失敗 |
+| `invalid_input_file` | 1002 | 無效的輸入檔（例如不是 APE） |
+| `invalid_output_file` | 1003 | 無法建立輸出檔 |
+| `unsupported_bit_depth` | 1005 | 不支援的位元深度 |
+| `unsupported_sample_rate` | 1006 | 不支援的取樣率 |
+| `unsupported_channel_count` | 1007 | 不支援的聲道數 |
+| `invalid_checksum` | 1009 | 檢查碼不符 |
+| `decompressing_frame` | 1010 | 解壓縮音框失敗 |
+| `unsupported_file_type` | 1013 | 不支援的檔案類型 |
+| `unsupported_file_version` | 1014 | 不支援的檔案版本 |
+| `cancelled` | 4000 | 已取消 |
+| `already_target_format` | 4001 | convert：已是目標格式版本與等級 |
+| `output_exists` | 9001 | 輸出檔已存在 |
+| `output_same_as_input` | 9002 | 輸出檔與輸入檔相同 |
+| `output_directory` | 9003 | 無法建立或使用輸出資料夾 |
+| `commit_output` | 9004 | 暫存檔改名為正式檔名失敗 |
+| `input_not_found` | 9005 | 找不到輸入檔 |
+
+完整清單見 `ape-core/src/core.cpp` 的 `kErrors`。
+
+## 範例
+
+```bat
+rem 單檔編碼（Normal）
+ape-studio-cli encode "專輯\01.wav"
+
+rem 整個資料夾（含子資料夾）以 Extra High 編碼到另一個資料夾，保留資料夾結構
+ape-studio-cli encode "D:\CD 備份" -r -o "D:\APE" --level extra-high
+
+rem 解碼，輸出檔已存在時自動改名
+ape-studio-cli decode "D:\APE" -r -o "D:\還原" --overwrite rename
+
+rem 把既有 APE 重新壓縮為 Insane
+ape-studio-cli convert "D:\APE" -r -o "D:\APE Insane" --level insane
+
+rem 快速驗證並取得 JSON 結果
+ape-studio-cli verify "D:\APE" -r --mode quick --json > verify.json
+if %errorlevel%==3 echo 有檔案驗證未通過
+
+rem 查看資訊
+ape-studio-cli info "專輯\01.ape" --json
+```

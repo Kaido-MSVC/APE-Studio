@@ -64,17 +64,24 @@ set(MACLIB_SOURCES
 )
 list(TRANSFORM MACLIB_SOURCES PREPEND "${MAC_SRC}/")
 
-add_library(MACLib STATIC ${MACLIB_SOURCES})
-add_library(MAC::MACLib ALIAS MACLib)
+# GUI 用 /MD、CLI 用 /MT（規格 2.2），因此建置兩種 runtime 變體；原始檔與定義完全相同。
+function(ape_add_maclib target runtime)
+    add_library(${target} STATIC ${MACLIB_SOURCES})
+    # 第三方程式碼：警告等級降為 /W3 以免淹沒自有程式碼的警告
+    target_include_directories(${target} SYSTEM PUBLIC
+        "${MAC_SRC}/MACLib"
+        "${MAC_SRC}/Shared")
+    target_compile_definitions(${target} PUBLIC
+        PLATFORM_WINDOWS WIN32 UNICODE _UNICODE)
+    target_compile_options(${target} PRIVATE /W3 /Zc:__cplusplus /utf-8)
+    target_compile_options(${target} INTERFACE /Zc:__cplusplus)
+    set_target_properties(${target} PROPERTIES MSVC_RUNTIME_LIBRARY "${runtime}")
+endfunction()
 
-# 第三方程式碼：沿用 SDK 的 C++ 標準設定以外不做調整；警告等級降為 /W3 以免淹沒自有程式碼的警告
-target_include_directories(MACLib SYSTEM PUBLIC
-    "${MAC_SRC}/MACLib"
-    "${MAC_SRC}/Shared")
-target_compile_definitions(MACLib PUBLIC
-    PLATFORM_WINDOWS WIN32 UNICODE _UNICODE)
-target_compile_options(MACLib PRIVATE /W3 /Zc:__cplusplus /utf-8)
-target_compile_options(MACLib INTERFACE /Zc:__cplusplus)
+ape_add_maclib(MACLib "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+ape_add_maclib(MACLib-static "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+add_library(MAC::MACLib ALIAS MACLib)
+add_library(MAC::MACLib-static ALIAS MACLib-static)
 
 # 官方 Console（MAC.exe）原始碼，只作為 PCM 比對的參考工具，不放入發布資料夾
 if(APE_STUDIO_BUILD_TESTS)
