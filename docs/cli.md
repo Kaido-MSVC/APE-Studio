@@ -94,7 +94,7 @@ ape-studio-cli tag <動作> [選項] <APE 或 APL 檔...>
 - CUE 自動判斷編碼：有 UTF-8 BOM 或內容是有效 UTF-8 時為 UTF-8；有 UTF-16 BOM 時依 BOM；否則使用系統 ANSI 字碼頁。實際使用的編碼會顯示在輸出中（JSON 的 `cue_encoding`）。
 - 標籤直接寫入原檔，音訊資料不變。寫入前會檢查唯讀屬性（`file_read_only`）與檔案是否被其他程式開啟（`file_in_use`）。
 - **預設移除 ID3v1**：原檔有 ID3v1 時，其欄位會併入 APEv2，ID3v1 本身被移除，輸出會明確提示（JSON 的 `id3v1_removed` 為 `true`）。加 `--keep-id3v1` 則原樣保留在檔尾。
-- 標籤結構損毀時，`show` 回報 `corrupt`；`set` 拒絕寫入（`corrupt_tag`），可先用 `clear` 清除。標籤宣告的大小超出檔案或與音訊資料重疊時，所有寫入、decode、convert 都拒絕處理（`tag_overlaps_audio`），verify 判定為損毀。
+- 標籤結構損毀時，`show` 回報 `corrupt`；`set` 拒絕寫入（`corrupt_tag`），可先用 `clear` 清除。標籤宣告的大小超出檔案或與音訊資料重疊時，所有寫入、decode、convert 都拒絕處理（`tag_overlaps_audio`），verify 判定為損毀。**標籤損毀時拒絕處理，救援模式列入後續版本。** 原因與 SDK 問題見 [`sdk-issues.md`](sdk-issues.md)。
 - `convert` 會原樣保留 APE 標籤與 ID3v1；`encode` 不產生 APE 標籤；`decode` 不把 APE 標籤寫入輸出檔。
 
 `tag set`／`clear` 的 JSON 結果：
