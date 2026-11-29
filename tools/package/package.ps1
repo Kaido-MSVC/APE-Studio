@@ -108,6 +108,17 @@ $msis = foreach ($culture in $Cultures) {
     $(if ($iceText.Count -eq 0) { "wix msi validate：沒有 ICE 錯誤或警告（$(Get-Date -Format s)）" } else { $iceText }) |
         Set-Content (Join-Path $logs "ice-$culture.txt")
     Write-Host "MSI：$msi（ICE 訊息 $(@($ice | Where-Object { $_ }).Count) 行）"
+    # Upgrade 資料表的 Language 必須為空，三種語言的 MSI 才能互相升級與阻擋降版（MajorUpgrade IgnoreLanguage）
+    # 在子程序查詢：Windows Installer 的 COM 物件會讓資料庫保持開啟，之後 7-Zip 無法讀取 MSI
+    $query = '$i = New-Object -ComObject WindowsInstaller.Installer; ' +
+             '$db = $i.GetType().InvokeMember("OpenDatabase", "InvokeMethod", $null, $i, @($args[0], 0)); ' +
+             '$v = $db.OpenView("SELECT ``ActionProperty``, ``Language`` FROM ``Upgrade``"); $v.Execute(); ' +
+             'while ($r = $v.Fetch()) { "$($r.StringData(1))=$($r.StringData(2))" }'
+    $upgradeRows = & pwsh -NoProfile -Command "& { $query }" ([string]$msi)
+    $limited = @($upgradeRows | Where-Object { $_ -notmatch "=$" })
+    if (@($upgradeRows).Count -eq 0 -or $limited.Count -gt 0) {
+        throw "$msi 的 Upgrade 資料表限定了語言（$($upgradeRows -join '; ')），跨語言升級會失效"
+    }
     $msi
 }
 

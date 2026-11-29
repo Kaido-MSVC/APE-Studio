@@ -150,6 +150,9 @@ if ($drive -and $drive.FileSystem -eq "NTFS" -and $drive.DriveType -eq "Fixed" -
     Assert-Success $r "C2 以 $Culture 升級到 0.1.1（跨語言）"
     Test-Installed $custom "0.1.1" "C2 沿用自訂位置與功能選擇" $false
     Check (-not (Test-Path -LiteralPath $pf)) "C2 沒有另外安裝到 Program Files"
+    $r = Invoke-Msi "C2b downgrade 0.1.0 $other" @("/i", "`"$(& $msi010 $other)`"")
+    Check ($r.Exit -eq 1603 -and $r.Text -match "WIX_DOWNGRADE_DETECTED") "C2b 跨語言降版（$other 0.1.0）被阻擋（結束代碼 $($r.Exit)，預期 1603）"
+    Test-Installed $custom "0.1.1" "C2b 降版失敗後" $false
     $r = Invoke-Msi "C3 uninstall" @("/x", (Get-Products)[0].Code)
     Assert-Success $r "C3 解除安裝"
     Test-Removed $custom "C3"

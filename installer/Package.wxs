@@ -21,7 +21,9 @@
            Compressed="yes">
     <SummaryInformation Description="!(loc.PackageDescription)" Manufacturer="Kaido-MSVC" />
 
-    <MajorUpgrade Schedule="afterInstallInitialize"
+    <!-- IgnoreLanguage：三種語言的 MSI 互相升級與阻擋降版。預設（no）會在 Upgrade 資料表填入本 MSI 的語言，
+         只找得到同語言的舊版，跨語言升級會變成並存安裝（2026-11-29 msi-test C2 實測發現）。 -->
+    <MajorUpgrade Schedule="afterInstallInitialize" IgnoreLanguage="yes"
                   DowngradeErrorMessage="!(loc.DowngradeError)" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
