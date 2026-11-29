@@ -12,11 +12,14 @@ ape-studio-cli <子命令> [選項] <輸入...>
 | `decode` | APE 還原為原始容器格式（編碼時是 AIFF，解碼就還原成 AIFF） |
 | `convert` | APE 重新壓縮或變更壓縮等級，保留 APE 標籤 |
 | `verify` | 驗證 APE 檔案完整性，不寫入任何檔案 |
-| `info` | 顯示 APE 檔案資訊 |
+| `info` | 顯示 APE 檔案資訊（含標籤摘要） |
+| `tag` | 讀取、編輯、刪除 APEv2 標籤、封面與 Cuesheet |
 | `help [子命令]` | 顯示說明 |
 | `version [--json]` | 顯示版本 |
 
-標籤操作（`tag`）於階段 B 加入。
+`tag` 子命令見下方「標籤」一節。
+
+`decode`、`verify`、`info` 也可以直接指定 `.apl`（Monkey's Audio Image Link）檔，處理其連結的區段；資料夾掃描只收 `.ape`。`.apl` 檔交給 SDK 前會先做安全檢查：`Image File=` 超過 259 位元組、組合後路徑超過 259 個字元，或 `Image File=` 為 UNC／裝置路徑（`\\server\…`、`//server/…`、`\\?\…`）時回報 `invalid_apl`。只有 `Image File=` 的值有 UNC 限制，直接指定的輸入檔路徑可以是 UNC。
 
 ## 格式實測範圍
 
@@ -54,6 +57,63 @@ ape-studio-cli <子命令> [選項] <輸入...>
 平行工作數 × 每個工作的執行緒數不會超過邏輯處理器數；超過時自動減少平行工作數（至少 1 個）。
 
 輸出檔一律先寫入同一資料夾的暫存檔（`.<檔名>.apestudio-<程序>-<序號>.tmp`），完成後才改名為正式檔名；失敗或取消時刪除暫存檔。輸出檔與輸入檔是同一個檔案時一律拒絕，即使指定了 `overwrite`。
+
+## 標籤（tag）
+
+```
+ape-studio-cli tag <動作> [選項] <APE 或 APL 檔...>
+```
+
+| 動作 | 說明 |
+|---|---|
+| `show` | 顯示標籤。只有 ID3v1、沒有 APE 標籤時，顯示由 ID3v1 轉換的欄位（`source` 為 `id3v1`） |
+| `set` | 新增、修改或刪除欄位，所有變更一次寫入 |
+| `clear` | 清除全部 APE 標籤欄位 |
+| `export-cover` | 匯出封面圖片（只接受一個檔案） |
+| `export-cue` | 把 `Cuesheet` 欄位匯出為 `.cue`，一律 UTF-8 含 BOM（只接受一個檔案） |
+
+`set` 的選項（可重複指定）：
+
+| 選項 | 說明 |
+|---|---|
+| `--field <名稱>=<值>` | 設定文字欄位，取代既有值；同一名稱指定多次即為多值欄位；值為空字串等於刪除 |
+| `--remove <名稱>` | 刪除欄位（欄位不存在時略過） |
+| `--cover <圖片>` | 設定 `Cover Art (front)`（SDK 標準欄位） |
+| `--cover-back <圖片>` | 設定 `Cover Art (back)`（業界慣例，SDK 未定義） |
+| `--cover-field <名稱>=<圖片>` | 以其他名稱設定封面 |
+| `--cuesheet <檔案.cue>` | 匯入 `.cue` 存為 `Cuesheet` 欄位 |
+| `--cue-encoding <編碼>` | `auto`（預設）、`utf8`、`ansi`、`cp<字碼頁>`（例如 `cp932`、`cp950`） |
+| `--keep-id3v1` | 保留 ID3v1（`set`、`clear` 都可用） |
+
+`export-cover`、`export-cue` 的選項：`-o <路徑>`（檔案或資料夾，預設在 APE 檔旁，檔名為 `<檔名>.cover-front.jpg`、`<檔名>.cue`）、`--overwrite <政策>`、`--field <名稱>`（`export-cover` 要匯出的欄位，預設 `Cover Art (front)`）。
+
+規則：
+
+- 欄位名稱：ASCII 可列印字元、2～255 字元，不可使用 `ID3`、`TAG`、`OggS`、`MP+`。名稱不分大小寫。
+- 封面依檔案內容判斷格式，只接受 JPEG、PNG、GIF、BMP、WebP，上限 64 MB。欄位內容為「副檔名 + NUL + 圖片資料」。
+- CUE 自動判斷編碼：有 UTF-8 BOM 或內容是有效 UTF-8 時為 UTF-8；有 UTF-16 BOM 時依 BOM；否則使用系統 ANSI 字碼頁。實際使用的編碼會顯示在輸出中（JSON 的 `cue_encoding`）。
+- 標籤直接寫入原檔，音訊資料不變。寫入前會檢查唯讀屬性（`file_read_only`）與檔案是否被其他程式開啟（`file_in_use`）。
+- **預設移除 ID3v1**：原檔有 ID3v1 時，其欄位會併入 APEv2，ID3v1 本身被移除，輸出會明確提示（JSON 的 `id3v1_removed` 為 `true`）。加 `--keep-id3v1` 則原樣保留在檔尾。
+- 標籤結構損毀時，`show` 回報 `corrupt`；`set` 拒絕寫入（`corrupt_tag`），可先用 `clear` 清除。標籤宣告的大小超出檔案或與音訊資料重疊時，所有寫入、decode、convert 都拒絕處理（`tag_overlaps_audio`），verify 判定為損毀。
+- `convert` 會原樣保留 APE 標籤與 ID3v1；`encode` 不產生 APE 標籤；`decode` 不把 APE 標籤寫入輸出檔。
+
+`tag set`／`clear` 的 JSON 結果：
+
+```json
+{ "input": "a.ape", "status": "ok", "error": null, "field_count": 5, "id3v1_present": true, "id3v1_removed": true }
+```
+
+`tag show` 的 JSON 結果中，`tag` 物件包含 `has_ape_tag`、`ape_tag_version`、`has_id3v1`、`tag_bytes`、`corrupt` 與 `fields`；每個欄位有 `name`、`type`（`text`、`binary`、`external`、`reserved`）、`read_only`、`source`，文字欄位有 `values` 陣列，二進位欄位有 `size`（封面另有 `image_extension`）。`info` 的結果另有 `tag_summary`。
+
+範例：
+
+```bat
+ape-studio-cli tag set "01.ape" --field "Title=序曲" --field "Artist=甲" --field "Artist=乙" --cover cover.jpg
+ape-studio-cli tag set "D:\APE" -r --field "Album=精選" --keep-id3v1
+ape-studio-cli tag set "image.ape" --cuesheet "image.cue" --cue-encoding cp932
+ape-studio-cli tag export-cue "image.ape" -o "D:\還原\"
+ape-studio-cli tag show "01.ape" --json
+```
 
 ## 結束代碼
 
@@ -165,6 +225,18 @@ ape-studio-cli <子命令> [選項] <輸入...>
 | `output_directory` | 9003 | 無法建立或使用輸出資料夾 |
 | `commit_output` | 9004 | 暫存檔改名為正式檔名失敗 |
 | `input_not_found` | 9005 | 找不到輸入檔 |
+| `file_read_only` | 9006 | 檔案為唯讀 |
+| `invalid_apl` | 9007 | APL 連結檔格式不正確或含不允許的路徑 |
+| `corrupt_tag` | 9008 | 標籤結構損毀 |
+| `tag_overlaps_audio` | 9009 | 標籤大小異常（超出檔案或與音訊重疊） |
+| `read_only_field` | 9010 | 欄位為唯讀 |
+| `invalid_field_name` | 9011 | 欄位名稱不正確 |
+| `not_ape_file` | 9012 | 不是 APE 或 APL 檔 |
+| `invalid_image` | 9013 | 不支援的圖片格式 |
+| `field_not_found` | 9014 | 找不到欄位（匯出時） |
+| `cue_decode` | 9015 | 無法以指定編碼讀取 CUE 檔 |
+| `tag_write` | 9016 | 寫入標籤失敗 |
+| `file_in_use` | 1015 | 檔案被其他程式開啟 |
 
 完整清單見 `ape-core/src/core.cpp` 的 `kErrors`。
 

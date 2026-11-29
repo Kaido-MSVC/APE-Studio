@@ -3,8 +3,10 @@
 #include "ape/batch.h"
 #include "ape/core.h"
 #include "ape/json.h"
+#include "ape/tag.h"
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <chrono>
 #include <cstdio>
@@ -107,11 +109,43 @@ void print_help(std::string_view topic = {})
         std::println("  convert  APE 重新壓縮或變更壓縮等級（保留標籤）");
         std::println("  verify   驗證 APE 檔案完整性");
         std::println("  info     顯示 APE 檔案資訊");
+        std::println("  tag      讀取、編輯、刪除 APEv2 標籤、封面與 Cuesheet");
         std::println("  help     顯示說明（help <子命令> 顯示該子命令的選項）");
         std::println("  version  顯示版本");
         std::println();
         std::println("輸入可以是檔案或資料夾；資料夾只處理對應副檔名的檔案，加 -r 包含子資料夾。");
         std::println("結束代碼：0 成功、1 有項目失敗、2 參數錯誤、3 驗證未通過、130 已取消。");
+        return;
+    }
+
+    if (topic == "tag") {
+        std::println("用法：ape-studio-cli tag <動作> [選項] <APE 或 APL 檔...>");
+        std::println();
+        std::println("動作：");
+        std::println("  show           顯示標籤");
+        std::println("  set            新增、修改或刪除欄位（一次寫入）");
+        std::println("  clear          清除全部 APE 標籤欄位");
+        std::println("  export-cover   匯出封面圖片（只接受一個檔案）");
+        std::println("  export-cue     把 Cuesheet 欄位匯出為 .cue（UTF-8 含 BOM，只接受一個檔案）");
+        std::println();
+        std::println("set 的選項（可重複指定）：");
+        std::println("  --field <名稱>=<值>        設定文字欄位；同一名稱指定多次即為多值欄位");
+        std::println("  --remove <名稱>            刪除欄位");
+        std::println("  --cover <圖片>             設定 Cover Art (front)（SDK 標準欄位）");
+        std::println("  --cover-back <圖片>        設定 Cover Art (back)（業界慣例）");
+        std::println("  --cover-field <名稱>=<圖片> 以其他名稱設定封面");
+        std::println("  --cuesheet <檔案.cue>      匯入 .cue 存為 Cuesheet 欄位");
+        std::println("  --cue-encoding <編碼>      auto（預設）、utf8、ansi、cp<字碼頁>（例如 cp932）");
+        std::println();
+        std::println("set、clear 的選項：");
+        std::println("  --keep-id3v1               保留 ID3v1（預設會移除，並在結果中提示）");
+        std::println();
+        std::println("export-cover、export-cue 的選項：");
+        std::println("  -o, --output <路徑>        輸出檔（預設在 APE 檔旁）");
+        std::println("  --overwrite <政策>         fail（預設）、overwrite、skip、rename");
+        std::println("  --field <名稱>             export-cover 要匯出的欄位（預設 Cover Art (front)）");
+        std::println();
+        std::println("共通選項：-r（資料夾含子資料夾）、--json");
         return;
     }
 
@@ -495,6 +529,13 @@ int run_info(const Options& options)
             task.result = {ape::Status::failed, {}, read.error(), {}};
         }
 
+        // 規格 5.6：資訊中包含標籤摘要（詳細內容用 tag show）
+        std::optional<ape::TagInfo> tag;
+        if (info) {
+            if (auto read = ape::read_tags(task.input))
+                tag = std::move(*read);
+        }
+
         if (options.json) {
             json.begin_object()
                 .field("input", ape::path_to_utf8(task.input))
@@ -502,11 +543,26 @@ int run_info(const Options& options)
             write_error(json, task.result.error);
             if (info)
                 write_info_json(json, *info);
+            if (tag) {
+                json.key("tag_summary").begin_object()
+                    .field("has_ape_tag", tag->has_ape_tag)
+                    .field("has_id3v1", tag->has_id3v1)
+                    .field("field_count", static_cast<std::int64_t>(tag->fields.size()))
+                    .field("corrupt", tag->corrupt)
+                    .end_object();
+            }
             json.end_object();
         } else if (info) {
             if (!first)
                 std::println();
             print_info_text(task.input, *info);
+            if (tag) {
+                std::string kinds = tag->has_ape_tag ? "APEv2" : "";
+                if (tag->has_id3v1)
+                    kinds += kinds.empty() ? "ID3v1" : "、ID3v1";
+                std::println("標籤          {}（{} 個欄位）{}", kinds.empty() ? "無" : kinds, tag->fields.size(),
+                             tag->corrupt ? "，結構損毀" : "");
+            }
         } else {
             std::println(stderr, "錯誤：無法讀取 {}：{}（代碼 {}）", ape::path_to_utf8(task.input),
                          task.result.error->message, task.result.error->code);
@@ -648,6 +704,373 @@ int run_jobs(const CommandSpec& spec, const Options& options)
     return exit_code;
 }
 
+// ---------------------------------------------------------------------------
+// tag 子命令
+
+struct TagOptions {
+    std::string action;
+    std::vector<fs::path> inputs;
+    ape::TagEdit edit;
+    std::vector<std::pair<std::string, fs::path>> covers;  // 欄位名稱、圖片檔
+    std::optional<fs::path> cuesheet;
+    ape::CueEncoding cue_encoding;
+    std::optional<fs::path> output;
+    ape::OverwritePolicy policy = ape::OverwritePolicy::fail;
+    std::string export_field = std::string(ape::kCoverFront);
+    bool json = false;
+    bool recursive = false;
+};
+
+bool iequals_ascii(std::string_view a, std::string_view b)
+{
+    return a.size() == b.size() && std::ranges::equal(a, b, [](char x, char y) {
+        return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
+    });
+}
+
+std::expected<TagOptions, UsageError> parse_tag_options(std::span<wchar_t*> args)
+{
+    if (args.empty())
+        return std::unexpected(UsageError{"tag 需要指定動作：show、set、clear、export-cover、export-cue"});
+    TagOptions options;
+    options.action = ape::to_utf8(args[0]);
+    const bool is_set = options.action == "set";
+    const bool is_clear = options.action == "clear";
+    const bool is_export = options.action == "export-cover" || options.action == "export-cue";
+    if (!is_set && !is_clear && !is_export && options.action != "show")
+        return std::unexpected(UsageError{std::format("未知的 tag 動作：{}", options.action)});
+    options.edit.clear = is_clear;
+
+    for (std::size_t i = 1; i < args.size(); ++i) {
+        const std::wstring_view raw(args[i]);
+        if (raw.size() < 2 || raw[0] != L'-') {
+            options.inputs.emplace_back(raw);
+            continue;
+        }
+        const std::string name = ape::to_utf8(raw);
+        auto value = [&]() -> std::expected<std::wstring, UsageError> {
+            if (i + 1 >= args.size())
+                return std::unexpected(UsageError{std::format("選項 {} 需要一個值", name)});
+            return std::wstring(args[++i]);
+        };
+        // 「名稱=值」格式
+        auto assignment = [&]() -> std::expected<std::pair<std::string, std::wstring>, UsageError> {
+            auto text = value();
+            if (!text)
+                return std::unexpected(text.error());
+            const auto eq = text->find(L'=');
+            if (eq == std::wstring::npos || eq == 0)
+                return std::unexpected(UsageError{std::format("{} 的格式應為 名稱=值", name)});
+            return std::pair{ape::to_utf8(text->substr(0, eq)), text->substr(eq + 1)};
+        };
+
+        if (name == "--json") {
+            options.json = true;
+        } else if (name == "-r" || name == "--recursive") {
+            options.recursive = true;
+        } else if (is_set && name == "--field") {
+            auto pair = assignment();
+            if (!pair)
+                return std::unexpected(pair.error());
+            auto& list = options.edit.set_text;
+            auto found = std::ranges::find_if(list, [&](const auto& t) { return iequals_ascii(t.name, pair->first); });
+            if (found == list.end())
+                list.push_back({pair->first, {}});
+            found = std::ranges::find_if(list, [&](const auto& t) { return iequals_ascii(t.name, pair->first); });
+            if (!pair->second.empty())
+                found->values.push_back(ape::to_utf8(pair->second));
+        } else if (is_set && name == "--remove") {
+            auto text = value();
+            if (!text)
+                return std::unexpected(text.error());
+            options.edit.remove.push_back(ape::to_utf8(*text));
+        } else if (is_set && (name == "--cover" || name == "--cover-back")) {
+            auto text = value();
+            if (!text)
+                return std::unexpected(text.error());
+            options.covers.emplace_back(name == "--cover" ? ape::kCoverFront : ape::kCoverBack, fs::path(*text));
+        } else if (is_set && name == "--cover-field") {
+            auto pair = assignment();
+            if (!pair)
+                return std::unexpected(pair.error());
+            options.covers.emplace_back(pair->first, fs::path(pair->second));
+        } else if (is_set && name == "--cuesheet") {
+            auto text = value();
+            if (!text)
+                return std::unexpected(text.error());
+            options.cuesheet = fs::path(*text);
+        } else if (is_set && name == "--cue-encoding") {
+            auto text = value();
+            if (!text)
+                return std::unexpected(text.error());
+            const auto encoding = ape::parse_cue_encoding(ape::to_utf8(*text));
+            if (!encoding)
+                return std::unexpected(UsageError{std::format("未知的 CUE 編碼：{}", ape::to_utf8(*text))});
+            options.cue_encoding = *encoding;
+        } else if ((is_set || is_clear) && name == "--keep-id3v1") {
+            options.edit.keep_id3v1 = true;
+        } else if (is_export && (name == "-o" || name == "--output")) {
+            auto text = value();
+            if (!text)
+                return std::unexpected(text.error());
+            options.output = fs::path(*text);
+        } else if (is_export && name == "--overwrite") {
+            auto text = value();
+            if (!text)
+                return std::unexpected(text.error());
+            const auto policy = ape::parse_overwrite_policy(ape::to_utf8(*text));
+            if (!policy)
+                return std::unexpected(UsageError{std::format("未知的覆寫政策：{}", ape::to_utf8(*text))});
+            options.policy = *policy;
+        } else if (options.action == "export-cover" && name == "--field") {
+            auto text = value();
+            if (!text)
+                return std::unexpected(text.error());
+            options.export_field = ape::to_utf8(*text);
+        } else {
+            return std::unexpected(UsageError{std::format("tag {} 不支援選項 {}", options.action, name)});
+        }
+    }
+
+    if (options.inputs.empty())
+        return std::unexpected(UsageError{"沒有指定輸入檔"});
+    if (is_export && options.inputs.size() != 1)
+        return std::unexpected(UsageError{std::format("tag {} 只接受一個輸入檔", options.action)});
+    if (is_set && options.edit.set_text.empty() && options.edit.remove.empty() && options.covers.empty() &&
+        !options.cuesheet)
+        return std::unexpected(UsageError{"tag set 至少需要 --field、--remove、--cover 或 --cuesheet 其中一項"});
+    for (const auto& name : options.edit.remove) {
+        if (auto error = ape::validate_field_name(name))
+            return std::unexpected(UsageError{error->message});
+    }
+    return options;
+}
+
+std::string tag_version_text(int version)
+{
+    return std::format("{}.{}", version / 1000, (version % 1000) / 100);
+}
+
+void write_tag_json(ape::JsonWriter& json, const ape::TagInfo& tag)
+{
+    json.key("tag").begin_object()
+        .field("has_ape_tag", tag.has_ape_tag)
+        .field("ape_tag_version", tag.has_ape_tag ? tag_version_text(tag.ape_tag_version) : std::string())
+        .field("has_id3v1", tag.has_id3v1)
+        .field("tag_bytes", tag.tag_bytes)
+        .field("corrupt", tag.corrupt);
+    json.key("fields").begin_array();
+    for (const auto& field : tag.fields) {
+        json.begin_object()
+            .field("name", std::string_view(field.name))
+            .field("type", ape::field_type_name(field.type))
+            .field("read_only", field.read_only)
+            .field("source", std::string_view(field.source));
+        if (field.type == ape::FieldType::text || field.type == ape::FieldType::external) {
+            json.key("values").begin_array();
+            for (const auto& v : field.values)
+                json.value(std::string_view(v));
+            json.end_array();
+        } else {
+            json.field("size", static_cast<std::int64_t>(field.data.size()));
+            if (const auto cover = ape::parse_cover_value(field.data); cover && field.name.starts_with("Cover Art"))
+                json.field("image_extension", std::string_view(cover->extension));
+        }
+        json.end_object();
+    }
+    json.end_array().end_object();
+}
+
+void print_tag_text(const fs::path& file, const ape::TagInfo& tag)
+{
+    std::println("檔案  {}", ape::path_to_utf8(file));
+    std::string kinds;
+    if (tag.has_ape_tag)
+        kinds = std::format("APEv{}", tag_version_text(tag.ape_tag_version));
+    if (tag.has_id3v1)
+        kinds += kinds.empty() ? "ID3v1" : "、ID3v1";
+    std::println("標籤  {}（{} 位元組）", kinds.empty() ? "無" : kinds, tag.tag_bytes);
+    if (tag.corrupt)
+        std::println("      警告：標籤結構損毀，可能只讀到部分欄位");
+    if (!tag.has_ape_tag && tag.has_id3v1 && !tag.fields.empty())
+        std::println("      以下欄位來自 ID3v1，寫入時會轉為 APEv2");
+    for (const auto& field : tag.fields) {
+        std::string text;
+        if (field.type == ape::FieldType::text || field.type == ape::FieldType::external) {
+            bool multiline = false;
+            for (std::size_t i = 0; i < field.values.size(); ++i) {
+                multiline |= field.values[i].find('\n') != std::string::npos;
+                text += (i ? "; " : "") + field.values[i];
+            }
+            if (multiline)
+                text = std::format("（多行文字，{} 位元組）", text.size());
+        } else {
+            text = std::format("（二進位，{} 位元組", field.data.size());
+            if (const auto cover = ape::parse_cover_value(field.data); cover && field.name.starts_with("Cover Art"))
+                text += std::format("，{} 圖片", cover->extension);
+            text += "）";
+        }
+        std::println("  {}{}：{}", field.name, field.read_only ? "（唯讀）" : "", text);
+    }
+}
+
+// 匯出檔的預設名稱：<APE 檔名>.cover-front.jpg、<APE 檔名>.cue
+fs::path export_path(const TagOptions& options, const fs::path& input, std::wstring suffix)
+{
+    fs::path name = input.stem();
+    name += suffix;
+    if (!options.output)
+        return input.parent_path() / name;
+    if (looks_like_directory(*options.output))
+        return *options.output / name;
+    return *options.output;
+}
+
+int run_tag(std::span<wchar_t*> args)
+{
+    auto parsed = parse_tag_options(args);
+    if (!parsed) {
+        std::println(stderr, "錯誤：{}（執行 ape-studio-cli help tag 查看說明）", parsed.error().message);
+        return kExitUsage;
+    }
+    TagOptions& options = *parsed;
+
+    // 封面與 CUE 只讀一次，套用到每個檔案
+    for (const auto& [field, image] : options.covers) {
+        const auto value = ape::make_cover_value(image);
+        if (!value) {
+            std::println(stderr, "錯誤：無法讀取封面 {}：{}", ape::path_to_utf8(image), value.error().message);
+            return kExitFailure;
+        }
+        options.edit.set_binary.push_back({field, *value});
+    }
+    std::string cue_encoding_used;
+    if (options.cuesheet) {
+        const auto cue = ape::read_cue_file(*options.cuesheet, options.cue_encoding);
+        if (!cue) {
+            std::println(stderr, "錯誤：無法讀取 {}：{}", ape::path_to_utf8(*options.cuesheet), cue.error().message);
+            return kExitFailure;
+        }
+        cue_encoding_used = cue->encoding;
+        options.edit.set_text.push_back({std::string(ape::kCuesheetField), {cue->utf8}});
+    }
+
+    Options expand;
+    expand.inputs = options.inputs;
+    expand.recursive = options.recursive;
+    std::vector<Task> tasks = expand_inputs(expand, Command::info);
+    if (tasks.empty()) {
+        std::println(stderr, "錯誤：找不到可處理的 APE 檔");
+        return kExitFailure;
+    }
+
+    ape::JsonWriter json;
+    if (options.json) {
+        begin_report(json, "tag");
+        json.field("action", std::string_view(options.action));
+        if (!cue_encoding_used.empty())
+            json.field("cue_encoding", std::string_view(cue_encoding_used));
+        json.key("results").begin_array();
+    } else if (!cue_encoding_used.empty()) {
+        std::println("Cuesheet 以 {} 讀取", cue_encoding_used);
+    }
+
+    std::size_t index = 0;
+    for (Task& task : tasks) {
+        ++index;
+        std::optional<ape::TagInfo> shown;
+        std::optional<ape::TagWriteResult> written;
+        auto fail = [&](ape::Error error) { task.result = {ape::Status::failed, {}, std::move(error), {}}; };
+
+        if (task.setup_error) {
+            fail(*task.setup_error);
+        } else if (options.action == "show") {
+            if (auto tag = ape::read_tags(task.input))
+                shown = std::move(*tag);
+            else
+                fail(tag.error());
+        } else if (options.action == "set" || options.action == "clear") {
+            if (auto result = ape::write_tags(task.input, options.edit))
+                written = *result;
+            else
+                fail(result.error());
+        } else {
+            // export-cover／export-cue
+            const auto tag = ape::read_tags(task.input);
+            if (!tag) {
+                fail(tag.error());
+            } else {
+                const bool cover = options.action == "export-cover";
+                const std::string_view wanted = cover ? std::string_view(options.export_field) : ape::kCuesheetField;
+                const auto field = std::ranges::find_if(tag->fields, [&](const ape::TagField& f) { return iequals_ascii(f.name, wanted); });
+                if (field == tag->fields.end()) {
+                    fail(ape::make_error(ape::errc::field_not_found, std::string(wanted)));
+                } else if (cover) {
+                    if (const auto image = ape::parse_cover_value(field->data); !image) {
+                        fail(image.error());
+                    } else {
+                        const std::wstring suffix = iequals_ascii(wanted, ape::kCoverFront) ? L".cover-front"
+                                                    : iequals_ascii(wanted, ape::kCoverBack) ? L".cover-back"
+                                                                                             : L".cover";
+                        task.result = ape::write_file(export_path(options, task.input, suffix + ape::from_utf8(image->extension)),
+                                                      image->data, options.policy);
+                    }
+                } else {
+                    std::string text;
+                    for (std::size_t i = 0; i < field->values.size(); ++i)
+                        text += (i ? "\r\n" : "") + field->values[i];
+                    std::vector<unsigned char> bytes{0xEF, 0xBB, 0xBF};  // UTF-8 BOM（規格 5.5.4）
+                    bytes.insert(bytes.end(), text.begin(), text.end());
+                    task.result = ape::write_file(export_path(options, task.input, L".cue"), bytes, options.policy);
+                }
+            }
+        }
+
+        const auto& r = task.result;
+        if (options.json) {
+            json.begin_object()
+                .field("input", ape::path_to_utf8(task.input))
+                .field("status", ape::status_name(r.status));
+            write_error(json, r.error);
+            if (shown)
+                write_tag_json(json, *shown);
+            if (written) {
+                json.field("field_count", written->field_count)
+                    .field("id3v1_present", written->id3v1_present)
+                    .field("id3v1_removed", written->id3v1_removed);
+            }
+            if (!r.output.empty())
+                json.field("output", ape::path_to_utf8(r.output));
+            json.end_object();
+            continue;
+        }
+
+        if (r.status == ape::Status::failed) {
+            std::println(stderr, "[{}/{}] 失敗  {}：{}（代碼 {}）", index, tasks.size(), ape::path_to_utf8(task.input),
+                         r.error->message, r.error->code);
+        } else if (shown) {
+            if (index > 1)
+                std::println();
+            print_tag_text(task.input, *shown);
+        } else if (written) {
+            std::println("[{}/{}] 完成  {}（{} 個欄位）", index, tasks.size(), ape::path_to_utf8(task.input),
+                         written->field_count);
+            if (written->id3v1_removed)
+                std::println("      注意：已移除 ID3v1 標籤（其欄位已併入 APEv2）；如需保留請加 --keep-id3v1");
+        } else {
+            std::println("[{}/{}] {}  {} -> {}", index, tasks.size(), status_text(r.status),
+                         ape::path_to_utf8(task.input), ape::path_to_utf8(r.output));
+        }
+    }
+
+    const int exit_code = exit_code_for(tasks);
+    if (options.json) {
+        json.end_array().field("exit_code", exit_code).end_object();
+        emit(json);
+    }
+    return exit_code;
+}
+
 int run_version(std::span<wchar_t*> args)
 {
     const bool json = args.size() == 1 && std::wstring_view(args[0]) == L"--json";
@@ -690,6 +1113,8 @@ int wmain(int argc, wchar_t* argv[])
     }
     if (command == "version" || command == "--version")
         return run_version(rest);
+    if (command == "tag")
+        return run_tag(rest);
 
     const CommandSpec* spec = find_command(command);
     if (!spec) {

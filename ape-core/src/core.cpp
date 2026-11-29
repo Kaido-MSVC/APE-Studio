@@ -1,4 +1,5 @@
 #include "ape/core.h"
+#include "ape/tag.h"
 
 // Monkey's Audio SDK
 #include "All.h"
@@ -12,6 +13,7 @@
 #include <array>
 #include <atomic>
 #include <format>
+#include <fstream>
 #include <memory>
 #include <thread>
 #include <utility>
@@ -59,6 +61,17 @@ constexpr std::array kErrors{
     ErrorEntry{errc::output_directory, "output_directory", "無法建立或使用輸出資料夾"},
     ErrorEntry{errc::commit_output, "commit_output", "無法完成輸出檔（改名失敗）"},
     ErrorEntry{errc::input_not_found, "input_not_found", "找不到輸入檔"},
+    ErrorEntry{errc::file_read_only, "file_read_only", "檔案為唯讀"},
+    ErrorEntry{errc::invalid_apl, "invalid_apl", "APL 連結檔格式不正確或含不允許的路徑"},
+    ErrorEntry{errc::corrupt_tag, "corrupt_tag", "標籤結構損毀；可用 tag clear 清除後重新寫入"},
+    ErrorEntry{errc::tag_overlaps_audio, "tag_overlaps_audio", "標籤大小異常（範圍超出檔案或與音訊資料重疊），為避免損毀音訊不予處理"},
+    ErrorEntry{errc::read_only_field, "read_only_field", "欄位為唯讀，不可修改"},
+    ErrorEntry{errc::invalid_field_name, "invalid_field_name", "欄位名稱不正確"},
+    ErrorEntry{errc::not_ape_file, "not_ape_file", "不是 APE 或 APL 檔"},
+    ErrorEntry{errc::invalid_image, "invalid_image", "不支援的圖片格式"},
+    ErrorEntry{errc::field_not_found, "field_not_found", "找不到欄位"},
+    ErrorEntry{errc::cue_decode, "cue_decode", "無法以指定編碼讀取 CUE 檔"},
+    ErrorEntry{errc::tag_write, "tag_write", "寫入標籤失敗"},
 };
 
 struct Level {
@@ -311,6 +324,9 @@ std::expected<FileInfo, Error> read_info(const fs::path& ape_file)
     if (!fs::is_regular_file(ape_file, ec))
         return std::unexpected(make_error(errc::input_not_found, path_to_utf8(ape_file)));
 
+    if (auto apl_error = validate_apl(ape_file))
+        return std::unexpected(*std::move(apl_error));
+
     int error = APE_ERROR_SUCCESS;
     std::unique_ptr<APE::IAPEDecompress> decoder(
         CreateIAPEDecompress(ape_file.c_str(), &error, true, true, false));
@@ -328,8 +344,9 @@ std::expected<FileInfo, Error> read_info(const fs::path& ape_file)
     info.sample_rate = static_cast<int>(get(F::APE_INFO_SAMPLE_RATE));
     info.bits_per_sample = static_cast<int>(get(F::APE_INFO_BITS_PER_SAMPLE));
     info.channels = static_cast<int>(get(F::APE_INFO_CHANNELS));
-    info.total_blocks = get(F::APE_INFO_TOTAL_BLOCKS);
-    info.length_ms = get(F::APE_INFO_LENGTH_MS);
+    // APE_DECOMPRESS_* 反映解碼範圍（APL 只涵蓋映像檔的一段），一般 APE 檔與 APE_INFO_* 相同
+    info.total_blocks = get(F::APE_DECOMPRESS_TOTAL_BLOCKS);
+    info.length_ms = get(F::APE_DECOMPRESS_LENGTH_MS);
     info.average_bitrate = get(F::APE_INFO_AVERAGE_BITRATE);
     info.wav_total_bytes = get(F::APE_INFO_WAV_TOTAL_BYTES);
     info.ape_total_bytes = get(F::APE_INFO_APE_TOTAL_BYTES);
@@ -362,9 +379,22 @@ OpResult encode_file(const fs::path& input, const fs::path& output, CompressionL
                            });
 }
 
+// 交給 SDK 解碼或轉檔前的檢查：APL 安全檢查（5.5.3）與標籤範圍（5.5.2）
+std::optional<Error> check_input_safety(const fs::path& input)
+{
+    if (auto error = validate_apl(input))
+        return error;
+    std::error_code ec;
+    if (fs::is_regular_file(input, ec))
+        return check_tag_region(input);
+    return std::nullopt;  // 找不到檔案由 precheck 回報
+}
+
 OpResult decode_file(const fs::path& input, const fs::path& output, OverwritePolicy policy,
                      const RunOptions& options)
 {
+    if (auto error = check_input_safety(input))
+        return OpResult{Status::failed, output, *std::move(error), {}};
     return write_with_temp(input, output, policy, options,
                            [&](const fs::path& temp, APE::CAPEProgressCallbackInfo* progress) {
                                return DecompressFileW2(input.c_str(), temp.c_str(), progress,
@@ -375,6 +405,8 @@ OpResult decode_file(const fs::path& input, const fs::path& output, OverwritePol
 OpResult convert_file(const fs::path& input, const fs::path& output, CompressionLevel level,
                       OverwritePolicy policy, const RunOptions& options)
 {
+    if (auto error = check_input_safety(input))
+        return OpResult{Status::failed, output, *std::move(error), {}};
     return write_with_temp(input, output, policy, options,
                            [&](const fs::path& temp, APE::CAPEProgressCallbackInfo* progress) {
                                return ConvertFileW2(input.c_str(), temp.c_str(),
@@ -391,6 +423,10 @@ OpResult verify_file(const fs::path& input, VerifyMode mode, const RunOptions& o
     const auto info = read_info(input);
     if (!info)
         return OpResult{Status::failed, {}, info.error(), mode};
+
+    // 標籤範圍異常時 SDK 的完整驗證會回報不相干的錯誤（例如 input_file_too_small），直接判定為損毀
+    if (auto region_error = check_tag_region(input))
+        return OpResult{Status::invalid, {}, *std::move(region_error), mode};
 
     OpResult result;
     result.verify_mode_used =
@@ -418,6 +454,95 @@ OpResult verify_file(const fs::path& input, VerifyMode mode, const RunOptions& o
         break;
     }
     return result;
+}
+
+bool is_apl_path(const fs::path& file)
+{
+    std::wstring extension = file.extension().native();
+    CharLowerBuffW(extension.data(), static_cast<DWORD>(extension.size()));
+    return extension == L".apl";
+}
+
+// 依 SDK 13.50 CAPELink::ParseData 的解析方式預先檢查，避免其固定長度緩衝區溢位（規格 5.5.3）
+std::optional<Error> validate_apl(const fs::path& file)
+{
+    if (!is_apl_path(file))
+        return std::nullopt;
+
+    constexpr std::size_t kMaxChars = MAX_PATH - 1;  // SDK 的緩衝區為 MAX_PATH（含結尾 NUL）
+    auto invalid = [](std::string detail) { return make_error(errc::invalid_apl, std::move(detail)); };
+
+    const std::wstring& apl_path = file.native();
+    if (apl_path.size() > kMaxChars)
+        return invalid("APL 檔路徑超過 259 個字元");
+
+    // SDK 只讀前 4096 位元組，並以第一個 NUL 為結尾
+    std::ifstream in(file, std::ios::binary);
+    if (!in)
+        return make_error(errc::input_not_found, path_to_utf8(file));
+    std::string head(4096, '\0');
+    in.read(head.data(), static_cast<std::streamsize>(head.size()));
+    head.resize(static_cast<std::size_t>(in.gcount()));
+    if (const auto nul = head.find('\0'); nul != std::string::npos)
+        head.resize(nul);
+
+    constexpr std::string_view kImageTag = "Image File=";
+    const auto tag = head.find(kImageTag);
+    if (tag == std::string::npos)
+        return std::nullopt;  // SDK 不會視為連結檔，也不會複製路徑；交由 SDK 回報格式錯誤
+
+    const auto begin = tag + kImageTag.size();
+    auto end = head.find_first_of("\r\n", begin);
+    if (end == std::string::npos)
+        end = head.size();
+    const std::string image = head.substr(begin, end - begin);
+    if (image.size() > kMaxChars)
+        return invalid(std::format("Image File= 長度 {} 位元組，超過 259 位元組", image.size()));
+
+    // 只限 Image File= 的值：拒絕 UNC 與裝置路徑（\\server\share、\\?\、\\.\、//server）
+    auto is_slash = [](char c) { return c == '\\' || c == '/'; };
+    if (image.size() >= 2 && is_slash(image[0]) && is_slash(image[1]))
+        return invalid("Image File= 不得為網路（UNC）或裝置路徑");
+
+    // 與 SDK 相同：映像檔名不含反斜線時，接在 APL 檔所在資料夾之後
+    const std::wstring wide_image = from_utf8(image);
+    std::wstring combined = wide_image;
+    if (wide_image.find(L'\\') == std::wstring::npos && apl_path.find(L'\\') != std::wstring::npos)
+        combined = apl_path.substr(0, apl_path.rfind(L'\\') + 1) + wide_image;
+    if (combined.size() > kMaxChars)
+        return invalid("連結的映像檔路徑超過 259 個字元");
+    return std::nullopt;
+}
+
+OpResult write_file(const fs::path& output, const std::vector<unsigned char>& bytes, OverwritePolicy policy)
+{
+    std::error_code ec;
+    if (fs::exists(output, ec)) {
+        if (fs::is_directory(output, ec))
+            return failure(errc::output_directory, output, path_to_utf8(output));
+        if (policy == OverwritePolicy::fail)
+            return failure(errc::output_exists, output, path_to_utf8(output));
+        if (policy == OverwritePolicy::skip)
+            return OpResult{Status::skipped, output, make_error(errc::output_exists, path_to_utf8(output)), {}};
+    }
+    const fs::path parent = output.parent_path();
+    if (!parent.empty() && !fs::exists(parent, ec)) {
+        fs::create_directories(parent, ec);
+        if (ec)
+            return failure(errc::output_directory, output, path_to_utf8(parent));
+    }
+
+    const fs::path temp = temp_path_for(output);
+    {
+        std::ofstream out(temp, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        if (!out) {
+            out.close();
+            remove_quietly(temp);
+            return failure(APE_ERROR_IO_WRITE, output);
+        }
+    }
+    return commit(temp, output, policy);
 }
 
 int logical_processor_count()

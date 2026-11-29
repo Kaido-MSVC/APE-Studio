@@ -138,15 +138,51 @@ GUI 與 CLI 必須保持核心功能一致，不得分別實作編解碼邏輯�
 - 轉檔時保留標籤。
 - Unicode 字元及多國語言。
 - 舊版標籤相容性。
-- CUE／APL 曲目資訊處理。
+- CUE／APL 曲目資訊處理（範圍見 5.5.1）。
 
-以下項目的實作方式**需依 SDK 原始碼確認**，確認前不得對外宣稱支援：
+#### 5.5.1 0.1.0 實作範圍（已依 SDK 13.50 原始碼確認，2026-11-29）
 
-| 項目 | 推測方式（待確認） |
-|---|---|
-| 專輯封面 | APEv2 二進位欄位（推測為 `Cover Art (Front)` 等欄位，內容為「檔名 + `\0` + 圖片資料」） |
-| CUE 曲目資訊 | APEv2 `Cuesheet` 文字欄位 |
-| APL | APELink（`.apl` 連結檔，指向 APE 檔及曲目區段） |
+| 項目 | 0.1.0 範圍 | SDK 依據 |
+|---|---|---|
+| APEv2 標籤 | 讀取、新增／修改、刪除欄位、清除全部；自訂欄位；多值欄位；Unicode（UTF-8） | MACLib `CAPETag`。名稱限 ASCII 0x20–0x7E；最多 65,536 個欄位、欄位總計 256 MB |
+| 舊版標籤 | 讀取 APEv1（依系統 ANSI 字碼頁）與 ID3v1；存檔一律寫成 APEv2.0 | `CAPETag::Analyze` |
+| 專輯封面 | 讀寫 `Cover Art (front)`（SDK 標準欄位）；`Cover Art (back)` 等其他名稱標註為「業界慣例」，同樣以二進位欄位讀寫；可匯出圖片 | 內容為「副檔名 + `\0` + 圖片資料」；舊檔第一段可能是檔名，讀取時取最後一個點之後的部分 |
+| CUE | 以 `Cuesheet` 文字欄位讀寫（foobar2000／EAC 慣例，SDK 無專屬支援）；可匯入、匯出 `.cue` 檔；不解析 CUE 內容 | 一般文字欄位 |
+| APL | 只做讀取（解碼、驗證、資訊、標籤），交給 SDK 前先經 ape-core 安全檢查（見 5.5.3） | MACLib `CAPELink` |
+| 由 CUE 產生 APL | **延到 0.2.0**（MACLib 不提供，官方實作在 MFC GUI 的 `APLHelper`，需自行實作；0.2.0 以 UTF-8 寫入 `Image File=`） | — |
+| WAV／AIFF 內 ID3v2 轉 APE 標籤 | 不在 0.1.0 範圍（SDK 實作在 MFC GUI 的 `CID3v2Tag`） | — |
+
+轉檔時標籤的處理（SDK 行為）：
+
+- APE → APE（convert）：APE 標籤與 ID3v1 原樣保留。
+- WAV → APE（encode）：不產生 APE 標籤；WAV 內的 `LIST`、`id3 ` 等區塊存在 APE 內，解碼時逐位元組還原。
+- APE → WAV（decode）：APE 標籤不寫入 WAV。
+
+#### 5.5.2 標籤寫入規則
+
+- 直接修改原檔（與官方工具相同：截去檔尾舊標籤後寫入新標籤，音訊資料不變）。
+- 寫入前先檢查：檔案唯讀屬性、檔案是否被其他程式鎖住（以獨占寫入方式試開）。有問題直接回報錯誤，不嘗試修改。
+- 寫入前把原有標籤區（含 ID3v1）保留在記憶體；寫入失敗時嘗試寫回原標籤。
+- 預設移除 ID3v1（SDK 存檔時會一併移除，ID3v1 的內容已在讀取時併入 APEv2 欄位）。原檔有 ID3v1 且被移除時，文字輸出須明確提示，JSON 以 `id3v1_removed: true` 表示。
+- `--keep-id3v1`：寫入 APEv2 後把原本的 ID3v1（128 位元組）原樣附加回檔尾。
+- 唯讀欄位（`TAG_FIELD_FLAG_READ_ONLY`）預設不得修改，回報錯誤。
+- 標籤範圍檢查（實作時依 SDK 原始碼發現）：SDK 的 `CAPETag::Remove` 依 footer 宣告的大小直接截斷檔案，沒有檢查是否截到音訊；宣告大小超出檔案時，`Seek` 失敗後會無限迴圈。因此 ape-core 寫入前依 `Remove` 的迴圈規則模擬截斷位置，並與 APE 描述區塊算出的音訊結尾比較；超出檔案或與音訊重疊時回報 `tag_overlaps_audio`，不呼叫 SDK。同一檢查也套用到 decode、convert（SDK 會依錯誤的標籤大小輸出錯誤的尾端資料或標籤）與 verify（判定為損毀，結束代碼 3）。
+- 欄位結構損毀（例如欄位大小異常）時，讀取回報 `corrupt` 並列出可讀的欄位；`tag set` 拒絕寫入（`corrupt_tag`），`tag clear` 可清除。
+- ID3v1 併入規則：同時有 APE 標籤與 ID3v1 時，只採用 APE 標籤內實際存在的欄位（不讓 SDK 由 ID3v1 帶入的欄位混入）；只有 ID3v1 時轉為 APEv2，略過 SDK 為空白 ID3v1 填入的 `Genre=Undefined`、`Track=0`。
+
+#### 5.5.3 APL 安全檢查
+
+SDK 13.50 的 `CAPELink::ParseData` 把 `Image File=` 一行複製到 `char[MAX_PATH + 1]` 時沒有檢查長度（最多讀入 4096 位元組），後續 `wcscpy_s` 遇到過長路徑也會使程式中止。因此任何 `.apl` 檔交給 SDK 前，ape-core 先依相同規則自行解析並檢查：
+
+- `Image File=` 一行不得超過 259 位元組；`.apl` 檔本身的路徑、以及組合後的映像檔路徑都不得超過 259 個字元。
+- **只限 APL 檔內 `Image File=` 的值**：以 `\\` 或 `//` 開頭（UNC、`\\?\`、`\\.\` 裝置路徑）一律拒絕，避免不可信的 APL 讓程式連線到網路位置。
+- 一般輸入路徑（使用者直接指定的檔案或資料夾，包括 `.apl` 檔本身的位置）仍支援 UNC；`Image File=` 為相對檔名時，相對於 `.apl` 所在資料夾解析，該資料夾是 UNC 也可以。
+- 不符合時回報錯誤 `invalid_apl`，不呼叫 SDK。
+
+#### 5.5.4 CUE 匯入與匯出的編碼
+
+- 匯入：有 UTF-8 BOM 或內容是有效 UTF-8 時視為 UTF-8；有 UTF-16 BOM 時依 BOM 解讀；其他情況使用系統 ANSI 字碼頁。可用 `--cue-encoding utf8|ansi|<字碼頁編號>` 手動指定。存入 `Cuesheet` 欄位時一律轉成 UTF-8（APEv2 規定）。
+- 匯出：一律 UTF-8（含 BOM）。
 
 ### 5.6 音訊資訊
 
@@ -520,3 +556,11 @@ Slint 為多重授權，須在正式發布前選定一種並記錄於 THIRD_PART
 | 8 | SDK 執行緒數設定方式結案：編碼 `CompressFileW2` 的 `nThreads`，解碼 `SetNumberOfThreads()`。 | 建議 4 |
 | 9 | 定義「官方工具」：以官方發布的 MAC.exe 為主、SDK 原始碼編出的版本為備援，下載前須取得同意；新增渲染器備援測試；新增容量比較報告內容（含裁減建置與 VC++ Runtime）。 | 建議 6、8；使用者決定 4、5 |
 | 11.2（新增） | VC++ Runtime 以 app-local 方式隨 ZIP 與 MSI 散布，不使用 VC_redist；依微軟可再散布清單與 `微軟元件授權與再散布規則.md` 處理。 | 建議 7；使用者決定 1 |
+### v0.1.0 第三次修訂（2026-11-29，階段 B 範圍確認）
+
+| 節次 | 修訂內容 |
+|---|---|
+| 5.5.1（新增） | 依 SDK 13.50 原始碼確認的 0.1.0 標籤範圍：APEv2 完整功能、封面（front 為標準欄位，其他名稱為業界慣例）、Cuesheet 讀寫與匯入匯出、APL 只讀取；由 CUE 產生 APL 延到 0.2.0；ID3v2 轉 APE 標籤不在 0.1.0 範圍。 |
+| 5.5.2（新增） | 標籤直接修改原檔；寫入前檢查唯讀屬性與檔案鎖定；預設移除 ID3v1 並明確提示（JSON `id3v1_removed`），`--keep-id3v1` 保留。實作時補上標籤範圍檢查（SDK `Remove` 可能截到音訊或無限迴圈），並套用到 decode、convert、verify；欄位損毀時拒絕 `set`、允許 `clear`；ID3v1 併入規則。 |
+| 5.5.3（新增） | APL 安全檢查：補 SDK `CAPELink::ParseData` 未檢查長度的問題；只限 `Image File=` 的值拒絕 UNC，一般輸入路徑仍支援 UNC。 |
+| 5.5.4（新增） | CUE 匯入依 BOM／UTF-8 有效性判斷，否則用 ANSI，可用 `--cue-encoding` 指定；匯出一律 UTF-8（含 BOM）。 |

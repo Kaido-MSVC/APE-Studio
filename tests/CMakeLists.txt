@@ -25,3 +25,5 @@ add_test(NAME integration
             -RefDir "${CMAKE_BINARY_DIR}/reference"
             -WorkDir "${CMAKE_BINARY_DIR}/test-work"
             -OfficialMac "${APE_STUDIO_OFFICIAL_MAC}")
+# 安全測試若觸發 SDK 的無限迴圈會卡住，設定逾時讓測試失敗而不是無限等待
+set_tests_properties(integration PROPERTIES TIMEOUT 600)

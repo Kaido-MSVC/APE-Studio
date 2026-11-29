@@ -4,7 +4,8 @@
 set(APE_CORE_SOURCES
     src/core.cpp
     src/json.cpp
-    src/batch.cpp)
+    src/batch.cpp
+    src/tag.cpp)
 
 function(ape_add_core target maclib runtime)
     add_library(${target} STATIC ${APE_CORE_SOURCES})

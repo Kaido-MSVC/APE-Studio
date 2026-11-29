@@ -48,6 +48,17 @@ inline constexpr int output_same_as_input = 9002;
 inline constexpr int output_directory = 9003;
 inline constexpr int commit_output = 9004;
 inline constexpr int input_not_found = 9005;
+inline constexpr int file_read_only = 9006;
+inline constexpr int invalid_apl = 9007;
+inline constexpr int corrupt_tag = 9008;
+inline constexpr int tag_overlaps_audio = 9009;
+inline constexpr int read_only_field = 9010;
+inline constexpr int invalid_field_name = 9011;
+inline constexpr int not_ape_file = 9012;
+inline constexpr int invalid_image = 9013;
+inline constexpr int field_not_found = 9014;
+inline constexpr int cue_decode = 9015;
+inline constexpr int tag_write = 9016;
 } // namespace errc
 
 struct Error {
@@ -99,6 +110,10 @@ struct FileInfo {
 };
 
 std::expected<FileInfo, Error> read_info(const std::filesystem::path& ape_file);
+
+// .apl 檔交給 SDK 前的安全檢查（規格 5.5.3）；非 .apl 檔回傳 nullopt
+std::optional<Error> validate_apl(const std::filesystem::path& file);
+bool is_apl_path(const std::filesystem::path& file);
 
 // 依 SDK 格式旗標回傳原始容器的副檔名（含點），例如 ".wav"、".aiff"
 std::string_view container_extension(int format_flags);
