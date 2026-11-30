@@ -10,3 +10,25 @@ CMakeUserPresets.json
 
 # 發布產物（tools/package/package.ps1）
 /dist/
+
+# 二進位與打包產物（Slint 授權確認前不得散布含 slint_cpp.dll 的檔案）
+# 註：已被追蹤的 third_party/MAC_SDK/Shared/*.dll、*.lib 不受此規則影響
+*.dll
+*.exe
+*.msi
+*.msm
+*.cab
+*.zip
+*.7z
+*.pdb
+*.wixpdb
+*.wixobj
+*.wixlib
+*.ilk
+*.obj
+*.bundle
+
+# MAC SDK 附帶的預編譯 DLL／LIB（建置時從原始碼編譯，不使用這些檔案）
+# 只排除 32/、64/；Shared/ 根目錄的標頭檔仍需追蹤
+/third_party/MAC_SDK/Shared/32/
+/third_party/MAC_SDK/Shared/64/
