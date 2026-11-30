@@ -17,6 +17,12 @@ component ModeButton inherits Button {
     }
 }
 
+component StartButton inherits Button {
+    primary: true;
+    enabled: Queue.total-count > 0 && (!Queue.custom-output || Queue.output-folder != "" || Queue.mode == JobMode.verify);
+    clicked => { Queue.start(); }
+}
+
 component FieldLabel inherits Text {
     color: Theme.text-secondary;
     font-size: Theme.font-small;
@@ -95,7 +101,7 @@ export component QueuePage inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 4px;
                 ModeButton { text: @tr("Encode"); value: JobMode.encode; }
-                ModeButton { text: @tr("Decode"); value: JobMode.decode; }
+                ModeButton { text: @tr("Decode"); }
                 ModeButton { text: @tr("Convert"); value: JobMode.convert; }
                 ModeButton { text: @tr("Verify"); value: JobMode.verify; }
             }
@@ -298,12 +304,9 @@ export component QueuePage inherits VerticalLayout {
                 enabled: Queue.finished && !Queue.running && Queue.mode != JobMode.verify;
                 clicked => { Queue.open-output(); }
             }
-            if !Queue.running: Button {
-                text: Queue.mode == JobMode.verify ? @tr("Start verifying") : @tr("Start");
-                primary: true;
-                enabled: Queue.total-count > 0 && (!Queue.custom-output || Queue.output-folder != "" || Queue.mode == JobMode.verify);
-                clicked => { Queue.start(); }
-            }
+            // 兩個模式各用一個固定文字的元素：執行期間改 text 時，外層版面不會重算按鈕寬度，文字會被裁切。
+            if !Queue.running && Queue.mode != JobMode.verify: StartButton { text: @tr("Start"); }
+            if !Queue.running && Queue.mode == JobMode.verify: StartButton { text: @tr("Start verifying"); }
             if Queue.running: Button {
                 text: @tr("Cancel");
                 enabled: !Queue.cancelling;
