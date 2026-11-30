@@ -24,16 +24,18 @@
 | `dist\APE-Studio-0.1.1-win-x64-ja-JP.msi` | MSI，日文安裝精靈 |
 | `dist\SHA256SUMS.txt` | 只含上列四個公開發布的檔案 |
 
-0.1.1 的 SHA-256（2026-11-30 08:00 重新封裝，含 GUI 驗收時的介面修正與唯讀提示的分句，見第 9 節；`dist\SHA256SUMS.txt`）：
+0.1.1 的 SHA-256（2026-12-01 05:58 重新封裝，含佇列頁模式按鈕與「開始驗證」裁切的修正，以及 THIRD_PARTY_NOTICES.txt 的 Slint 官方確認；`dist\SHA256SUMS.txt`）：
 
 ```
-bd43eaf804587886a718bf5b6247440c3e51de4159aab52400d6850901134481 *APE-Studio-0.1.1-win-x64.zip
-6cf92e60424de86d30f03d515adb21eb4cd28e4dd1dfc1f37780722e5ccd85a4 *APE-Studio-0.1.1-win-x64-zh-TW.msi
-0e224e8fe60cb12e06ffc293b0b961cc00fb37fb6113e32231c3d3bf67b1df53 *APE-Studio-0.1.1-win-x64-en-US.msi
-1a47441b70c465f61d426df037e27e4bf7c2ecd5a65450577873abd77b581161 *APE-Studio-0.1.1-win-x64-ja-JP.msi
+12fc95bf157004011ef9ec909c43fcc7e63c04563e47becaf6e5a84b4c15b06e *APE-Studio-0.1.1-win-x64.zip
+0e1272f533bc0e3d9c5b72542134e5a788fe0c6ef27bc38af0b7dc8d35647f9a *APE-Studio-0.1.1-win-x64-zh-TW.msi
+7f8ae603d2d06bc084ac3a3d3510004a6deb26aa9d8c788afaa9defd69901153 *APE-Studio-0.1.1-win-x64-en-US.msi
+23e22cce87e0860e347eb3af5f82892cbbc89ca212ec9fd631d30be9a1aa6492 *APE-Studio-0.1.1-win-x64-ja-JP.msi
 ```
 
-（先前兩次封裝（`2162aa99…` 起、`729caad0…` 起）已由上列取代、不再存在。）
+本次驗證（2026-12-01）：CTest 4/4 通過；ICE 0 行，MSI 與 ZIP 的 470 個檔案一致；ZIP 解開後 GUI 啟動、模式切換與「關於」頁正常，CLI 編碼→驗證→解碼位元相同；zh-TW MSI 的 administrative extract 與 ZIP 逐檔相同；實際解除安裝舊的 0.1.1 建置、安裝、解除安裝（目錄已移除）、重新安裝都成功。授權檔與來源逐位元組相同（SDK `License.txt`、Slint `LICENSE.md` 與 `LicenseRef-Slint-Royalty-free-2.0.md`、自有 `LICENSE`）。MSI 升級測試（msi-test.ps1）未重新執行：安裝程式設定未變更。
+
+（先前三次封裝（`2162aa99…` 起、`729caad0…` 起、`bd43eaf8…` 起）已由上列取代、不再存在。）
 
 舊版：0.1.0 的 ZIP、三個 MSI 與 SHA256SUMS.txt 移到 `dist\previous\0.1.0\`（逐檔核對與備份 `APE-Studio-0.1.0-dist.zip` 相同），作為 MSI 升級測試的舊版；0.1.0 的 MSI 測試紀錄、stage、obj 一併移入。`dist\` 最上層只有 0.1.1。
 
@@ -95,7 +97,7 @@ APE Studio 的執行路徑：
 - 自有程式碼：`LICENSE`（MIT，`D:\licenses\MIT.txt` 的複本，只在複本替換年份與著作權人）。
 - `THIRD_PARTY_NOTICES.txt` 與 `licenses\`：由 `tools\package\collect-licenses.ps1` 產生。Monkey's Audio（BSD-3-Clause）、Slint（採 Royalty-free 2.0，「關於」頁有 `AboutSlint`）、Skia（BSD-3-Clause）與其預建檔可能含的第三方程式庫（zlib、libpng、libjpeg-turbo、wuffs、expat、D3D12MemoryAllocator，保守列入）、Rust 套件 270 個（`cargo tree -e normal,no-proc-macro`）、VC++ Runtime（依據與防禦性宣告）、WiX（MS-RL）。
 - 原廠授權檔原樣複製；SPDX 條文取自 `D:\licenses`，未修改。17 個 Rust 套件沒有附授權檔，以 Cargo.toml 的 authors 列為著作權人，條文見 `licenses\spdx\`。
-- **Slint 授權的判斷（2026-11-30 決定）**：0.1.0 採用 Royalty-free 2.0。理由：`slint_cpp.dll` 依 Slint 1.19.1 官方文件放在執行檔旁，屬於「作為應用程式的一部分散布」（第 1 條）；APE Studio 沒有把 Slint API 提供給第三方使用（第 3 條）；`AboutSlint` 標示已做到（第 2(a) 條）。判斷記錄於 THIRD_PARTY_NOTICES.txt 與規格 11.1，並註明尚未經 SixtyFPS 確認。已於 2026-11-30 在 Slint 官方 GitHub Discussions 詢問，等候回覆（https://github.com/slint-ui/slint/discussions/15247 ，不另外寄信；見 [`slint-license-inquiry.md`](slint-license-inquiry.md)）。
+- **Slint 授權的判斷（2026-11-30 決定）**：0.1.0 採用 Royalty-free 2.0。理由：`slint_cpp.dll` 依 Slint 1.19.1 官方文件放在執行檔旁，屬於「作為應用程式的一部分散布」（第 1 條）；APE Studio 沒有把 Slint API 提供給第三方使用（第 3 條）；`AboutSlint` 標示已做到（第 2(a) 條）。判斷記錄於 THIRD_PARTY_NOTICES.txt 與規格 11.1。已於 2026-11-30 在 Slint 官方 GitHub Discussions 詢問（https://github.com/slint-ui/slint/discussions/15247 ，不另外寄信；見 [`slint-license-inquiry.md`](slint-license-inquiry.md)），同日 Slint maintainer ogoffart 回覆確認：隨程式散布 `slint_cpp.dll` 沒有問題，本身不視為公開 API（https://github.com/slint-ui/slint/discussions/15247#discussioncomment-20034635 ，見 [`../dependencies.md`](../dependencies.md)）。
 - 安裝檔與執行檔都**未經數位簽章**。
 
 ## 6. MSI 實機測試（需要你操作）
@@ -168,7 +170,6 @@ A0、A、B 組全部通過；C 組的**跨語言升級失敗**：以 zh-TW 0.1.1
 
 - GUI 標籤頁：已以截圖確認「只能檢視」提示（英文、繁中）、封面縮圖失敗時的預設圖、欄位排序與「…」截斷（日文、繁中）；tooltip 需要實際移動滑鼠，自動化工具在無頭模式下不能移動游標，**由使用者人工確認**（第 9 節）。
 - 8.3 短檔名別名：專案所在的 D: 磁碟區沒有 8.3 短檔名，CTest 中略過；另在 C: 的暫存資料夾執行 `core_tests` 確認通過。
-- Slint 授權確認：已於 2026-11-30 在 GitHub Discussions 詢問（slint-ui/slint#15247），等候回覆。收到回覆後更新規格 11.1 與 THIRD_PARTY_NOTICES.txt 並重新封裝；0.1.1 的 THIRD_PARTY_NOTICES.txt 已含詢問紀錄。
 - RUSTSEC-2026-0592：不升版（第 4.1 節），等 Slint 下一個修正版再更新；0.1.1 未重新執行 cargo audit（Slint 與 Cargo.lock 未變更）。
 - 數位簽章：未簽章，不宣稱已簽章。
 - 裁減建置：只量容量，未做完整功能測試（見 `docs\size-report.md`）。

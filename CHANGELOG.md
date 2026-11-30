@@ -24,6 +24,9 @@
 - GUI 標籤頁：只能檢視的檔案（APL、3.98 以前的 APE、標籤範圍異常）連欄位與刪除按鈕也停用；提示依檔案類型只顯示適用的原因。
 - 文件註明：存檔後欄位順序依 SDK 規則排列（與官方 MAC.exe 相同），畫面顯示順序不受影響。
 - GUI 新增 `--open <檔案>`（在標籤頁開啟，驗收用）與測試用環境變數 `APE_STUDIO_TEST_COVER_SCALER_FAIL=1`（模擬封面縮圖失敗）。
+- GUI 佇列頁：模式切換按鈕（編碼／解碼／轉換／驗證）改以強調色標示目前模式。原本用 checkable 按鈕，點選時按鈕會自行反轉選取狀態，可能和實際模式不一致。
+- GUI 佇列頁：切換到「驗證」模式後，「開始驗證」按鈕的文字不再被裁切。
+- 授權：THIRD_PARTY_NOTICES.txt 記錄 Slint 官方對隨附 `slint_cpp.dll` 的確認（slint-ui/slint Discussions #15247）；新增 `dependencies.md`。
 - CLI `tag` 批次在處理每個檔案前檢查 Ctrl+C，取消後不再修改後續檔案，結束代碼 130（依 `docs/cli.md`）。0.1.0 會繼續處理全部檔案並回傳 0。
 
 ### 測試
