@@ -295,8 +295,10 @@ void TagController::load(const fs::path& file)
         auto info = ape::read_tags(file);
         const bool blocked = info && ape::check_tag_region(file).has_value();
         // APL 與 3.98 以前的 APE 只能讀取（規格 5.5.1）
-        const bool read_only_format = info && ape::check_tag_write_supported(file).has_value();
-        post_to_ui([this, file, generation, info = std::move(info), blocked, read_only_format]() mutable {
+        const auto unsupported = info ? ape::check_tag_write_supported(file) : std::nullopt;
+        const bool read_only_format = unsupported.has_value();
+        const bool read_only_apl = unsupported && unsupported->id == "apl_read_only";
+        post_to_ui([this, file, generation, info = std::move(info), blocked, read_only_format, read_only_apl]() mutable {
             if (generation != session_.document())
                 return;  // 已改開其他檔案
             ctx_.ui->global<Tags>().set_busy(false);
@@ -310,12 +312,13 @@ void TagController::load(const fs::path& file)
                 set_message(info.error().message, true);
                 return;
             }
-            apply_loaded(file, std::move(*info), blocked, read_only_format);
+            apply_loaded(file, std::move(*info), blocked, read_only_format, read_only_apl);
         });
     });
 }
 
-void TagController::apply_loaded(fs::path file, ape::TagInfo info, bool blocked, bool read_only_format)
+void TagController::apply_loaded(fs::path file, ape::TagInfo info, bool blocked, bool read_only_format,
+                                 bool read_only_apl)
 {
     file_ = std::move(file);
     original_ = std::move(info);
@@ -327,6 +330,7 @@ void TagController::apply_loaded(fs::path file, ape::TagInfo info, bool blocked,
     const auto& t = ctx_.ui->global<Tags>();
     t.set_loaded(true);
     t.set_read_only_format(read_only_format && !blocked);
+    t.set_read_only_apl(read_only_apl);
     t.set_blocked(blocked || read_only_format);
     t.set_corrupt(original_.corrupt);
     t.set_has_id3v1(original_.has_id3v1);

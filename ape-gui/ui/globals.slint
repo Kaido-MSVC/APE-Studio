@@ -70,6 +70,7 @@ export global Tags {
     in property <bool> corrupt;
     in property <bool> blocked;                // 不允許寫入（標籤範圍異常，或格式只能讀取）
     in property <bool> read-only-format;       // APL 或 3.98 以前的 APE：只能讀取（規格 5.5.1）
+    in property <bool> read-only-apl;          // read-only-format 的原因：true 為 APL、false 為 3.98 以前的 APE
     in property <bool> dirty;
     in property <image> cover;
     in property <bool> has-cover;               // 這個欄位有封面資料（可匯出、刪除）

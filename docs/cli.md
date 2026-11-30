@@ -98,6 +98,7 @@ ape-studio-cli tag <動作> [選項] <APE 或 APL 檔...>
 - 封面依檔案內容判斷格式，只接受 JPEG、PNG、GIF、BMP、WebP，上限 64 MB。欄位內容為「副檔名 + NUL + 圖片資料」。
 - CUE 自動判斷編碼：有 UTF-8 BOM 或內容是有效 UTF-8 時為 UTF-8；有 UTF-16 BOM 時依 BOM；否則使用系統 ANSI 字碼頁。實際使用的編碼會顯示在輸出中（JSON 的 `cue_encoding`）。
 - 標籤直接寫入原檔，音訊資料不變。寫入前會檢查唯讀屬性（`file_read_only`）與檔案是否被其他程式開啟（`file_in_use`）。
+- 存檔後欄位順序依 SDK 規則排列（Monkey's Audio SDK 存檔時依欄位大小重新排序），與官方 MAC.exe 相同；GUI 標籤頁的顯示順序不受影響。
 - 只有 3.98 以後的 APE 檔可以寫入標籤：APL 依規格只能讀取（`apl_read_only`）；3.98 以前的 APE 沒有描述區塊，無法確認音訊資料的結尾位置，交給 SDK 寫入可能截到音訊，因此一律拒絕（`tag_legacy_format`）。兩者都可以 `show` 與匯出。
 - `export-cover`、`export-cue` 的輸出不得指到來源的 APE／APL（含別名），否則回報 `output_is_source`。
 - **預設移除 ID3v1**：原檔有 ID3v1 時，其欄位會併入 APEv2，ID3v1 本身被移除，輸出會明確提示（JSON 的 `id3v1_removed` 為 `true`）。加 `--keep-id3v1` 則原樣保留在檔尾。

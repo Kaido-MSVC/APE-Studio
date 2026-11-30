@@ -142,8 +142,12 @@ export component TagsPage inherits VerticalLayout {
         error: true;
         text: @tr("The tag size in this file is invalid. Writing is disabled so the audio data is not damaged.");
     }
-    if Tags.read-only-format: Notice {
-        text: @tr("Tags in this file can only be viewed: APL link files are read-only, and APE files older than 3.98 do not record where the audio data ends.");
+    // 依檔案類型只顯示適用的原因
+    if Tags.read-only-format && Tags.read-only-apl: Notice {
+        text: @tr("Tags in this file can only be viewed: APL link files are read-only.");
+    }
+    if Tags.read-only-format && !Tags.read-only-apl: Notice {
+        text: @tr("Tags in this file can only be viewed: APE files older than 3.98 do not record where the audio data ends.");
     }
     if Tags.corrupt && !Tags.blocked: Notice {
         text: @tr("The tag is damaged; only some fields could be read. Saving replaces the tag with the fields shown here.");

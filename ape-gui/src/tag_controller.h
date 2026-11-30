@@ -23,7 +23,8 @@ public:
 
 private:
     void wire();
-    void apply_loaded(std::filesystem::path file, ape::TagInfo info, bool blocked, bool read_only_format);
+    void apply_loaded(std::filesystem::path file, ape::TagInfo info, bool blocked, bool read_only_format,
+                      bool read_only_apl);
     void push_rows();
     void update_cover();
     void update_cuesheet_text();

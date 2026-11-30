@@ -24,16 +24,16 @@
 | `dist\APE-Studio-0.1.1-win-x64-ja-JP.msi` | MSI，日文安裝精靈 |
 | `dist\SHA256SUMS.txt` | 只含上列四個公開發布的檔案 |
 
-0.1.1 的 SHA-256（2026-11-30 07:42 重新封裝，含 GUI 驗收時的介面修正，見第 9 節；`dist\SHA256SUMS.txt`）：
+0.1.1 的 SHA-256（2026-11-30 08:00 重新封裝，含 GUI 驗收時的介面修正與唯讀提示的分句，見第 9 節；`dist\SHA256SUMS.txt`）：
 
 ```
-729caad02bc739e908ddf984b33adefb25f14ee37e4e57cb9aec434b8c5f7df0 *APE-Studio-0.1.1-win-x64.zip
-9a52f20c95b1ed2d5613af9e9d720f2318c00fe765c8f76454c73df70a59195a *APE-Studio-0.1.1-win-x64-zh-TW.msi
-6103f684cfb51b4550fcbcb28b19dc009646cc988048bb29729f42303992a5cc *APE-Studio-0.1.1-win-x64-en-US.msi
-9dc8da38ee31b56afce8527630d917e168fdc417e9b7f997cdee8b6e2761c12d *APE-Studio-0.1.1-win-x64-ja-JP.msi
+bd43eaf804587886a718bf5b6247440c3e51de4159aab52400d6850901134481 *APE-Studio-0.1.1-win-x64.zip
+6cf92e60424de86d30f03d515adb21eb4cd28e4dd1dfc1f37780722e5ccd85a4 *APE-Studio-0.1.1-win-x64-zh-TW.msi
+0e224e8fe60cb12e06ffc293b0b961cc00fb37fb6113e32231c3d3bf67b1df53 *APE-Studio-0.1.1-win-x64-en-US.msi
+1a47441b70c465f61d426df037e27e4bf7c2ecd5a65450577873abd77b581161 *APE-Studio-0.1.1-win-x64-ja-JP.msi
 ```
 
-（第一次封裝的雜湊為 `2162aa99…`／`3003e5de…`／`953e18b7…`／`2624bf55…`，那一版已由上列取代、不再存在。）
+（先前兩次封裝（`2162aa99…` 起、`729caad0…` 起）已由上列取代、不再存在。）
 
 舊版：0.1.0 的 ZIP、三個 MSI 與 SHA256SUMS.txt 移到 `dist\previous\0.1.0\`（逐檔核對與備份 `APE-Studio-0.1.0-dist.zip` 相同），作為 MSI 升級測試的舊版；0.1.0 的 MSI 測試紀錄、stage、obj 一併移入。`dist\` 最上層只有 0.1.1。
 
@@ -208,8 +208,10 @@ A0、A、B 組全部通過；C 組的**跨語言升級失敗**：以 zh-TW 0.1.1
 | 沒編輯過的檔案不得判定為已變更 | 「已變更」改由 `has_changes()` 比對畫面內容與檔案：改了又改回、新增空白列或只有名稱的列、刪除不存在的封面都不算變更 | `gui_logic_tests`；截圖：開啟後「儲存」為停用 |
 | 只能檢視的檔案 | 欄位與刪除按鈕在 `blocked` 時也停用（原本只停用新增與儲存） | 截圖：舊版 3.97（英文）、APL（繁中） |
 
-**存檔時的欄位順序**：顯示排序不會傳到存檔，沒有編輯就不寫檔。但 SDK 13.50 的 `CAPETag::Save` 每次存檔都會依欄位大小重新排序（`SortFields`，官方 MAC.exe 相同），所以只要按下儲存，檔案中的欄位順序就會變成 SDK 的大小順序，這是 0.1.0 起就有的 SDK 行為，與這次的顯示排序無關。若要保留原始順序，需要由 ape-core 自行寫出標籤、不經過 SDK 的 `Save`，尚未實作。
+**存檔時的欄位順序**：顯示排序不會傳到存檔，沒有編輯就不寫檔。但 SDK 13.50 的 `CAPETag::Save` 每次存檔都會依欄位大小重新排序（`SortFields`，官方 MAC.exe 相同），所以只要按下儲存，檔案中的欄位順序就會變成 SDK 的大小順序，這是 0.1.0 起就有的 SDK 行為，與這次的顯示排序無關。若要保留原始順序，需要由 ape-core 自行寫出標籤、不經過 SDK 的 `Save`。**使用者決定（2026-11-30）：維持現狀**，於 `docs/cli.md` 與規格 5.5.2 註明「存檔後欄位順序依 SDK 規則排列，與官方 MAC.exe 相同；畫面顯示順序不受影響」。
+
+**使用者驗收結果（2026-11-30）**：排序、名稱省略號、舊版 3.97 唯讀、小圖封面、APL 解碼、封面縮圖失敗掛勾（顯示預設圖，「匯出」「移除」仍可操作）正常；7 個補充的排序欄位（Disc、Composer、Conductor、Comment、Publisher、Copyright、ISRC）照用。依回饋修改：唯讀提示改為依檔案類型只顯示適用的那一句（APL：「APL 連結檔只能讀取」；3.98 以前的 APE：「沒有記錄音訊資料的結尾位置」），三種語言都已翻譯。
 
 **驗收用測試檔**：`pwsh -File tests\make-gui-acceptance.ps1` 產生到 `out\gui-acceptance\`：`舊版 3.97.ape`、`APL\連結.apl`、`長欄位與排序.ape`、`封面 大圖.ape`（1200×800）、`封面 小圖.ape`（200×200）。GUI 以 `--open <檔案>` 直接在標籤頁開啟；`APE_STUDIO_TEST_COVER_SCALER_FAIL=1` 模擬封面縮圖失敗。
 
-**測試**：gui（含 GUI 與 CLI 輸出逐位元組一致）與 translations 兩組通過；`gui_logic_tests` 另外執行通過（新增 13 項）。依指示未重跑其他測試組與 MSI 升級測試。
+**測試**：gui（含 GUI 與 CLI 輸出逐位元組一致）與 translations 兩組通過（唯讀提示分句後再跑一次，同樣通過；截圖確認 APL（日文）與 3.97（繁中）各自只顯示適用的那一句）；`gui_logic_tests` 另外執行通過（新增 13 項）。依指示未重跑其他測試組與 MSI 升級測試。

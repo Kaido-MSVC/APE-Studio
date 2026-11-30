@@ -1225,8 +1225,11 @@ msgstr "Image File= 不是有效的 UTF-8，或含有 SDK 無法表示的字元"
 msgid "Tags cannot be written to this APE file: it is older than 3.98 and the end of the audio data cannot be determined"
 msgstr "無法在這個 APE 檔寫入標籤：格式早於 3.98，無法確認音訊資料的結尾位置"
 
-msgid "Tags in this file can only be viewed: APL link files are read-only, and APE files older than 3.98 do not record where the audio data ends."
-msgstr "這個檔案的標籤只能檢視：APL 連結檔只能讀取，3.98 以前的 APE 檔沒有記錄音訊資料的結尾位置。"
+msgid "Tags in this file can only be viewed: APL link files are read-only."
+msgstr "這個檔案的標籤只能檢視：APL 連結檔只能讀取。"
+
+msgid "Tags in this file can only be viewed: APE files older than 3.98 do not record where the audio data ends."
+msgstr "這個檔案的標籤只能檢視：3.98 以前的 APE 檔沒有記錄音訊資料的結尾位置。"
 
 msgid "The output path points to one of the source files; it was not overwritten"
 msgstr "輸出路徑指到其中一個來源檔，未覆寫"
