@@ -5,8 +5,11 @@ import { Panel, PageHeader, SectionTitle, Secondary, BodyText, StateBadge, Progr
 
 component ModeButton inherits Button {
     in property <JobMode> value: JobMode.decode;
-    checkable: true;
-    checked: Queue.mode == root.value;
+    // 不用 checkable/checked：Fluent Button 點擊時會自行反轉 checked，蓋掉綁定。
+    // 改用 primary 標示目前模式；無障礙狀態另外宣告。
+    primary: Queue.mode == root.value;
+    accessible-checkable: true;
+    accessible-checked: Queue.mode == root.value;
     enabled: !Queue.running;
     clicked => {
         Queue.mode = root.value;
