@@ -6,7 +6,7 @@
 
 | 項目 | 版本／路徑 |
 |---|---|
-| WiX Toolset | 7.0.1+642f1a0（`C:\Users\max00\.dotnet\tools\wix.exe`；環境手冊記為 7.0.0，已過時） |
+| WiX Toolset | 7.0.1+642f1a0（`%USERPROFILE%\.dotnet\tools\wix.exe`；環境手冊記為 7.0.0，已過時） |
 | WixToolset.UI.wixext | 7.0.1（全域擴充套件快取，與 WiX 主程式一致） |
 | WiX OSMF EULA | 本機已接受（`wix build` 不需 `-acceptEula` 即可執行）；本專案未執行任何接受動作 |
 | VC++ Runtime | `VC\Redist\MSVC\14.52.37025\x64\Microsoft.VC145.CRT`，檔案版本 14.52.37029.0 |
