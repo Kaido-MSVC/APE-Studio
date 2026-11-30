@@ -2,7 +2,13 @@
 
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號採用 [語意化版本](https://semver.org/lang/zh-TW/)。
 
-## [0.1.1] - 未發布（發布候選）
+## [Unreleased]
+
+### 待辦
+
+- 封裝內的 README 仍寫著發布候選，下一版修正（0.1.1 發布檔內的 `README.md` 第一段與 `CHANGELOG.md` 的 0.1.1 標題仍是發布前的版本；儲存庫已更新，下次封裝時會帶入）。
+
+## [0.1.1] - 2026-12-01
 
 安全修正版。依外部安全審查報告（以 0.1.0 `d9bcafd` 為基準）逐項查證，修正確認成立的項目；查證結論與測試見 `docs/release-verification.md` 第 8 節，SDK 相關問題見 `docs/sdk-issues.md` 第 4、5 項。
 
@@ -34,7 +40,7 @@
 - 新增 `tests/security-tests.ps1`（CTest `security`）、`gui_logic_tests`、`core_tests` 的檔案身分與 SDK 規則測試；惡意測試檔（APL、seek table、PNG）在測試時產生。
 - 新增 `asan` preset（MSVC `/fsanitize=address`，含 SDK），只用來跑惡意測試檔；另以 `sdk_seek_repro` 重現 SDK 本身的越界讀取。
 
-## [0.1.0] - 未發布（發布候選；產物已備份，由 0.1.1 取代）
+## [0.1.0] - 未公開發布（內部發布候選；由 0.1.1 取代）
 
 第一個版本。Windows 11 x64，GUI（Slint）與命令列工具（ape-studio-cli）共用同一個核心（ape-core，Monkey's Audio SDK 13.50）。
 

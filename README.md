@@ -1,6 +1,6 @@
 # APE Studio
 
-Monkey's Audio（APE）編碼、解碼、驗證及標籤管理工具，提供 GUI（Slint）與 CLI。0.1.1（安全修正版）為發布候選，尚未正式發布。
+Monkey's Audio（APE）編碼、解碼、驗證及標籤管理工具，提供 GUI（Slint）與 CLI。最新版本 0.1.1 已於 2026-12-01 正式發布（第一個公開版本），下載：[GitHub Releases](https://github.com/Kaido-MSVC/APE-Studio/releases/tag/v0.1.1)。
 
 技術規格見 [`APE Studio 技術規格.md`](APE%20Studio%20技術規格.md)，變更紀錄見 [`CHANGELOG.md`](CHANGELOG.md)。
 

@@ -1,11 +1,9 @@
 # Slint 授權詢問
 
-**狀態：已於 2026-11-30 在 Slint 官方 GitHub Discussions 詢問，等候回覆。**
-https://github.com/slint-ui/slint/discussions/15247
+**狀態：已確認（2026-11-30）。** 在 Slint 官方 GitHub Discussions 詢問：https://github.com/slint-ui/slint/discussions/15247 。Slint maintainer ogoffart 的回覆（採納答案）表示隨程式散布 `slint_cpp.dll` 沒有問題，本身不視為公開 API：https://github.com/slint-ui/slint/discussions/15247#discussioncomment-20034635 。結論已記入規格 11.1、`dependencies.md` 與 THIRD_PARTY_NOTICES.txt，0.1.1 發布檔已含此確認。
 
 改在 GitHub Discussions 公開詢問，**不寄信**。下方原本為信件準備的草稿保留作為詢問內容的紀錄（實際貼出的文字以 Discussions 上的為準）。
 
-收到回覆後：把結論記入規格 11.1 與 `tools\package\collect-licenses.ps1` 產生的 THIRD_PARTY_NOTICES.txt（Slint 段落），再重新封裝。目前 `dist\` 的發布檔是詢問前封裝的，其中的 THIRD_PARTY_NOTICES.txt 仍是「預計在公開發布前詢問」的舊說明，重新封裝時會更新。
 
 ## 原信件草稿（未寄出）
 
