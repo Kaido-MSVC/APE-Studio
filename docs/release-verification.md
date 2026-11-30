@@ -24,18 +24,22 @@
 | `dist\APE-Studio-0.1.1-win-x64-ja-JP.msi` | MSI，日文安裝精靈 |
 | `dist\SHA256SUMS.txt` | 只含上列四個公開發布的檔案 |
 
-0.1.1 的 SHA-256（2026-12-01 05:58 重新封裝，含佇列頁模式按鈕與「開始驗證」裁切的修正，以及 THIRD_PARTY_NOTICES.txt 的 Slint 官方確認；`dist\SHA256SUMS.txt`）：
+0.1.1 的 SHA-256（2026-12-01 06:05 以 commit `9e4e536` 重新封裝，含佇列頁模式按鈕與「開始驗證」裁切的修正，以及 THIRD_PARTY_NOTICES.txt 的 Slint 官方確認；`dist\SHA256SUMS.txt`）：
 
 ```
-12fc95bf157004011ef9ec909c43fcc7e63c04563e47becaf6e5a84b4c15b06e *APE-Studio-0.1.1-win-x64.zip
-0e1272f533bc0e3d9c5b72542134e5a788fe0c6ef27bc38af0b7dc8d35647f9a *APE-Studio-0.1.1-win-x64-zh-TW.msi
-7f8ae603d2d06bc084ac3a3d3510004a6deb26aa9d8c788afaa9defd69901153 *APE-Studio-0.1.1-win-x64-en-US.msi
-23e22cce87e0860e347eb3af5f82892cbbc89ca212ec9fd631d30be9a1aa6492 *APE-Studio-0.1.1-win-x64-ja-JP.msi
+cebddbc25d79d8cf69654a652d74c7a55762eee988fd6cc4469215da54ce7eb0 *APE-Studio-0.1.1-win-x64.zip
+8d3766ba11aa447a8cbb72b1fb2fcae4582740a4347f627ab0a44031c20de406 *APE-Studio-0.1.1-win-x64-zh-TW.msi
+e7867c6eae0a79698bfc5358686648ca3cd2bf6e6ee7b517787de5f9a1cb5876 *APE-Studio-0.1.1-win-x64-en-US.msi
+08b3a45db9ca5e34a58b7b8ba3d67081a989f248ca6fdaef8cf2e90fbaeaf7dc *APE-Studio-0.1.1-win-x64-ja-JP.msi
 ```
 
-本次驗證（2026-12-01）：CTest 4/4 通過；ICE 0 行，MSI 與 ZIP 的 470 個檔案一致；ZIP 解開後 GUI 啟動、模式切換與「關於」頁正常，CLI 編碼→驗證→解碼位元相同；zh-TW MSI 的 administrative extract 與 ZIP 逐檔相同；實際解除安裝舊的 0.1.1 建置、安裝、解除安裝（目錄已移除）、重新安裝都成功。授權檔與來源逐位元組相同（SDK `License.txt`、Slint `LICENSE.md` 與 `LicenseRef-Slint-Royalty-free-2.0.md`、自有 `LICENSE`）。MSI 升級測試（msi-test.ps1）未重新執行：安裝程式設定未變更。
+封裝內的 `CHANGELOG.md`、`LICENSE` 與 commit `9e4e536` 的內容逐位元組相同；`README.md`、`docs\cli.md` 只有換行字元不同（工作目錄依 `core.autocrlf` 為 CRLF，儲存庫內為 LF），內容相同。
 
-（先前三次封裝（`2162aa99…` 起、`729caad0…` 起、`bd43eaf8…` 起）已由上列取代、不再存在。）
+0.1.0 → 0.1.1 升級（2026-12-01，zh-TW）：先解除安裝本機的 0.1.1，安裝 `dist\previous\0.1.0\APE-Studio-0.1.0-win-x64-zh-TW.msi`（ape-studio.exe 0.1.0），再安裝上列 zh-TW MSI，結束代碼都是 0。升級後只註冊 0.1.1 一筆，安裝目錄 470 個檔案（授權檔 458 個）與 ZIP 逐檔 SHA-256 相同。
+
+本次驗證（2026-12-01；以下 ZIP、administrative extract 與安裝循環是在 `12fc95bf…` 那次封裝上做的，該次與上列封裝只差 `CHANGELOG.md` 一個字；上列封裝另外重跑 ICE、MSI 與 ZIP 一致性檢查與升級測試）：CTest 4/4 通過；ICE 0 行，MSI 與 ZIP 的 470 個檔案一致；ZIP 解開後 GUI 啟動、模式切換與「關於」頁正常，CLI 編碼→驗證→解碼位元相同；zh-TW MSI 的 administrative extract 與 ZIP 逐檔相同；實際解除安裝舊的 0.1.1 建置、安裝、解除安裝（目錄已移除）、重新安裝都成功。授權檔與來源逐位元組相同（SDK `License.txt`、Slint `LICENSE.md` 與 `LicenseRef-Slint-Royalty-free-2.0.md`、自有 `LICENSE`）。MSI 升級測試（msi-test.ps1）未重新執行：安裝程式設定未變更。
+
+（先前四次封裝（`2162aa99…` 起、`729caad0…` 起、`bd43eaf8…` 起、`12fc95bf…` 起）已由上列取代、不再存在。）
 
 舊版：0.1.0 的 ZIP、三個 MSI 與 SHA256SUMS.txt 移到 `dist\previous\0.1.0\`（逐檔核對與備份 `APE-Studio-0.1.0-dist.zip` 相同），作為 MSI 升級測試的舊版；0.1.0 的 MSI 測試紀錄、stage、obj 一併移入。`dist\` 最上層只有 0.1.1。
 
