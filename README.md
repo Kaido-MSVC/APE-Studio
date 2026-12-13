@@ -17,6 +17,8 @@ CLI 用法見 [`docs/cli.md`](docs/cli.md)。
 
 目前原始碼的 P1 功能可從 GUI「轉檔」或 CLI `convert` 匯出 APL 音軌為獨立 APE。也可用兩端的編碼與解碼入口處理已驗證的 AIFF-C、SND／AU 與 CAF PCM 子型。格式範圍及歷史 APE 測試見 [P1 驗收紀錄](docs/p1-core-feature-verification.md)。
 
+P2 補驗了原廠 3.98、更多 PCM 子型、超過 4 GiB 的 RF64／W64、Windows 長路徑與直接 UNC 輸入。 [P2 相容性矩陣](docs/p2-format-compatibility-verification.md)
+
 ## 建置需求
 
 | 工具 | 版本 | 用途 |
@@ -54,7 +56,7 @@ ctest --test-dir out/build/release --output-on-failure
 - 測試只讀取官方安裝資料夾，不在其中寫入任何檔案。
 - 標籤轉換（ID3v2／LIST INFO → APEv2）另用一個 EAC 抓取的實際 WAV 測試，路徑由 CMake 快取變數 `APE_STUDIO_EAC_SAMPLE` 指定。測試只讀取並複製該檔案，找不到時略過這組測試並註明。
 
-含 GUI 的 Release 建置有六組 CTest。
+含 GUI 的 Release 建置有七組 CTest。
 
 | 名稱 | 內容 |
 |---|---|
@@ -63,6 +65,7 @@ ctest --test-dir out/build/release --output-on-failure
 | `gui` | GUI 與 CLI 輸出逐位元組一致、渲染器備援（預檢失敗、啟動中途失敗、重新嘗試 Skia、版本變更）。需要互動式桌面，會短暫開啟 GUI 視窗 |
 | `p0_data_preservation` | 批次輸出碰撞、標籤交易、原檔與暫存清理 |
 | `p1_core_features` | 代表容器、歷史 APE、APEv1 遷移、APL 片段、來源保全與 GUI／CLI 一致性 |
+| `p2_format_compatibility` | 3.98、容器與 PCM 邊界、標籤與 APL、Windows 路徑、CLI 與 GUI 批次相容性 |
 | `translations` | GUI 與 CLI 用到的每個原文都有繁體中文與日文翻譯 |
 
 GUI 測試以 `ape-studio.exe --self-test` 執行，並以環境變數 `APE_STUDIO_DATA_DIR` 指定獨立的資料夾，不會動到使用者的設定。疑難排解用的環境變數：

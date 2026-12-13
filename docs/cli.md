@@ -19,7 +19,9 @@ ape-studio-cli <子命令> [選項] <輸入...>
 
 `tag` 子命令見下方「標籤」一節。
 
-`decode`、`convert`、`verify`、`info` 都可直接指定 `.apl`（Monkey's Audio Image Link）檔，處理連結的區段。CLI 的資料夾掃描只收 `.ape`。APL 交給 SDK 前會檢查 `Image File=` 的 UTF-8 編碼與路徑。原始值超過 259 位元組、組合後路徑超過 259 個字元、含 BMP 以外字元，或指向 UNC／裝置路徑時回報 `invalid_apl`。檢查涵蓋 SDK 視為 APL 的檔名及前 4096 位元組含連結檔頭的檔案。UNC 限制適用於 `Image File=`。直接指定的輸入路徑可以是 UNC。APL 只供讀取，寫入標籤會回報 `apl_read_only`。
+`decode`、`convert`、`verify`、`info` 都可直接指定 `.apl`（Monkey's Audio Image Link）檔，處理連結的區段。APL 交給 SDK 前會檢查 `Image File=` 的 UTF-8 編碼與路徑。原始值超過 259 位元組、組合後路徑超過 259 個字元、含 BMP 以外字元，或指向 UNC／裝置路徑時回報 `invalid_apl`。檢查涵蓋 SDK 視為 APL 的檔名及前 4096 位元組含連結檔頭的檔案。UNC 限制適用於 `Image File=`。直接指定的輸入路徑可以是 UNC。APL 只供讀取，寫入標籤會回報 `apl_read_only`。
+
+APL 的有效音框範圍以 `Start Block` 為起點、`Finish Block` 為不含的終點。終點 `-1` 代表映像檔尾。空區段、反向區段與超過映像範圍的座標會回報 `invalid_input_file`。
 
 ```powershell
 ape-studio-cli convert '.\track.apl' --level normal --output '.\track.ape'
@@ -31,16 +33,16 @@ ape-studio-cli convert '.\track.apl' --level normal --output '.\track.ape'
 
 | 格式 | 狀態 |
 |---|---|
-| WAV（8／16／24／32-bit 整數、32-bit 浮點、單聲道、立體聲、5.1 聲道） | 已實測：來回逐位元組相同；16-bit 與浮點另與官方 MAC.exe 13.50 交叉驗證 |
-| AIFF（16-bit） | 已實測：來回逐位元組相同 |
-| W64（16-bit） | 已實測：來回逐位元組相同，並與官方 MAC.exe 13.50 交叉驗證 |
-| RF64（16-bit） | 已實測：來回逐位元組相同，並與官方 MAC.exe 13.50 交叉驗證。解碼輸出 `.wav`（RF64 慣例副檔名），`info` 的 `container` 顯示 `rf64` |
-| AIFF-C（.aifc） | `NONE`、16-bit 大端序整數 PCM 來回逐位元組相同，解碼副檔名為 `.aiff`。實測拒絕 `ulaw`。 |
-| SND／AU（.snd、.au） | 16-bit 大端序線性 PCM（編碼代號 3）來回逐位元組相同，解碼副檔名為 `.snd`。實測拒絕 μ-law。 |
-| CAF | `lpcm`、16-bit 小端序整數 PCM 來回逐位元組相同，包含有長度與以 EOF 為界的 `data` 區塊。實測拒絕 `aac `。 |
-| 歷史 APE | 實測 3.97 與 3.99 的 44.1 kHz／16-bit 立體聲，全長 PCM 與 FFmpeg 一致。3.97 的 quick 回退 full，3.99 可使用 quick。 |
+| WAV | 8／16／24／32-bit 整數及 32-bit 浮點 PCM，含單聲道、立體聲、5.1、8 與 32 聲道代表。實測 8 至 384 kHz 的代表值、單音框及五個壓縮等級。WAVEFORMATEXTENSIBLE 驗證 20 個有效位元存於 24-bit 以及聲道遮罩的保全。 |
+| AIFF | 大端序 8／16-bit PCM，含奇數樣本數、非零 `SSND` 偏移、補齊與尾端區塊。 |
+| W64 | 8／16-bit PCM 與 WAVEFORMATEXTENSIBLE 32-bit 浮點代表，含 8 位元組邊界補齊及超過 4 GiB 的 PCM。 |
+| RF64 | 16／24-bit PCM，含超過 4 GiB 的 PCM。解碼輸出 `.wav`，`info` 的 `container` 顯示 `rf64`。 |
+| AIFF-C（.aifc） | `NONE` 16-bit、`sowt` 24-bit 整數及 `fl32` 32-bit 浮點代表。解碼副檔名為 `.aiff`。拒絕 `ulaw`。 |
+| SND／AU（.snd、.au） | 大端序 8／16／24-bit 線性 PCM、32-bit 浮點代表。解碼副檔名為 `.snd`。拒絕 μ-law。 |
+| CAF | `lpcm` 的 16-bit 小端序、24-bit 大端序整數及 32-bit 大端序浮點代表。已驗證具有明確長度或以 EOF 為界的 `data` 區塊。拒絕 `aac `。 |
+| 歷史 APE | 實測 3.97、3.98、3.99 的 44.1 kHz／16-bit 立體聲。3.97 的 quick 回退 full，3.98／3.99 可使用 quick 與 full。 |
 
-其他子型的代表驗收及 SDK 限制見 [P1 紀錄](p1-core-feature-verification.md)。
+以上容器往返以全檔 SHA-256 比對。容器標頭、尾端區塊和 PCM 一併核對。常見的資料截斷、空音訊、33 聲道、64-bit 浮點 WAV 和不支援的音訊格式會回報失敗。標準 RIFF 與 AIFF 的容器長度欄位為 32 位元。超過該範圍的音訊使用 RF64 或 W64。壓縮後的 APE 本身超過 4 GiB 仍待驗證。 [P2 驗收紀錄](p2-format-compatibility-verification.md)
 
 ## 語言
 
@@ -49,9 +51,10 @@ ape-studio-cli convert '.\track.apl' --level normal --output '.\track.ape'
 ## 輸入
 
 - 可以指定多個檔案或資料夾。
-- 資料夾只處理對應副檔名的檔案：`encode` 為 `.wav .wave .rf64 .aif .aiff .aifc .w64 .snd .au .caf`，其他子命令為 `.ape`。加 `-r` 包含子資料夾。
-- 直接指定的檔案不檢查副檔名，格式由 SDK 依檔頭判斷。
+- 資料夾列舉以副檔名篩選。`encode` 為 `.wav .wave .rf64 .aif .aiff .aifc .w64 .snd .au .caf`。讀取、驗證、解碼、轉檔及匯出標籤接受 `.ape .mac .apl`。批次修改標籤收 `.ape .mac`，直接指定 APL 時回報唯讀。加 `-r` 包含子資料夾，輸出使用自訂資料夾時會保留相對層級。
+- 直接指定音訊執行 `encode` 時由 SDK 依檔頭辨識。讀取已壓縮音訊時，SDK 以 `.ape`、`.mac` 或 `.apl` 判斷讀取入口。
 - 同一個檔案重複指定時只處理一次。
+- Windows 可用 `\\?\` 字首指定絕對長路徑。系統啟用 `LongPathsEnabled` 時可用一般路徑寫法。APL 內的映像路徑仍受前述長度與字元限制。
 
 ## 選項
 
@@ -69,7 +72,7 @@ ape-studio-cli convert '.\track.apl' --level normal --output '.\track.ape'
 
 選項值可寫成 `--level high` 或 `--level=high`。`--` 之後的參數一律視為輸入檔。
 
-平行工作數 × 每個工作的執行緒數不會超過邏輯處理器數；超過時自動減少平行工作數（至少 1 個）。
+每檔 SDK 執行緒數以 32 及本機邏輯處理器數的較小值為上限。再依剩餘容量調整平行工作數，至少保留一個工作。JSON 回報實際派工用的 `jobs` 與 `threads_per_job`。
 
 輸出檔一律先寫入同一資料夾的暫存檔（`.<檔名>.apestudio-<程序>-<序號>.tmp`），完成後才改名為正式檔名；失敗或取消時刪除暫存檔。輸出檔與輸入檔是同一個檔案時一律拒絕（`output_same_as_input`），即使指定了 `overwrite`。批次開始前會先收集所有來源檔的實際身分（磁碟區序號與檔案索引），輸出指到同一批次的**任何一個**來源檔時也一律拒絕（`output_is_source`）；硬連結、8.3 短檔名、大小寫不同、junction／符號連結、`\\?\` 字首等別名都視為同一個檔案。APL 連結的映像檔也算來源。
 

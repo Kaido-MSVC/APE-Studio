@@ -9,6 +9,25 @@
 namespace APE
 {
 
+// 附加欄位前兩個位元組為 cbSize，最後 16 個位元組為 PCM 子型 GUID。
+constexpr int WAV_EXTENSIBLE_BYTES = 24;
+
+static bool ReadPCMSubFormat(const unsigned char * pExtra, int64 nExtraBytes, bool & bFloat)
+{
+    if (nExtraBytes < WAV_EXTENSIBLE_BYTES)
+        return false;
+    uint16 nDeclaredBytes = 0;
+    memcpy(&nDeclaredBytes, pExtra, sizeof(nDeclaredBytes));
+    nDeclaredBytes = ConvertU16LE(nDeclaredBytes);
+    if (nDeclaredBytes < 22 || nDeclaredBytes > nExtraBytes - 2)
+        return false;
+
+    const BYTE guidPCM[16] = { 1, 0, 0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113 };
+    const BYTE guidFloat[16] = { 3, 0, 0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113 };
+    bFloat = memcmp(pExtra + 8, guidFloat, sizeof(guidFloat)) == 0;
+    return bFloat || memcmp(pExtra + 8, guidPCM, sizeof(guidPCM)) == 0;
+}
+
 /**************************************************************************************************
 Input source creation
 **************************************************************************************************/
@@ -306,6 +325,9 @@ int CWAVInputSource::AnalyzeSource()
     }
     else
     {
+        if (memcmp(RIFFHeader.cRIFF, "RIFF", 4) == 0 && m_nFileBytes > 0xFFFFFFFFLL + 8)
+            return APE_ERROR_INPUT_FILE_TOO_LARGE;
+
         // we used to check the RIFFHeader.nBytes and switch the number to -1 (undefined) in several cases
         // but I don't think anything was actually using the size, so this was removed 6/12/2025
 
@@ -360,7 +382,10 @@ int CWAVInputSource::AnalyzeSource()
                 DS64HeaderStart Header;
                 APE_CLEAR(Header);
                 memcpy(&Header, spExtraChunk.GetPtr(), sizeof(DS64HeaderStart));
-                nDS64DataBytes = static_cast<int64>(Header.dataSize64);
+                const uint64 nDataSize = ConvertU64LE(Header.dataSize64);
+                if (nDataSize > 0x7FFFFFFFFFFFFFFFULL)
+                    return APE_ERROR_INPUT_FILE_TOO_LARGE;
+                nDS64DataBytes = static_cast<int64>(nDataSize);
             }
         }
 
@@ -395,12 +420,19 @@ int CWAVInputSource::AnalyzeSource()
 
     // copy the format information to the WAVEFORMATEX passed in
     FillWaveFormatEx(&m_wfeSource, static_cast<int>(WAVFormatHeader.nFormatTag), static_cast<int>(WAVFormatHeader.nSamplesPerSecond), static_cast<int>(WAVFormatHeader.nBitsPerSample), static_cast<int>(WAVFormatHeader.nChannels));
+    if (m_wfeSource.nBlockAlign == 0 || m_wfeSource.nBlockAlign != WAVFormatHeader.nBlockAlign ||
+        WAVFormatHeader.nSamplesPerSecond == 0 || WAVFormatHeader.nSamplesPerSecond > 0x7FFFFFFFU)
+        return APE_ERROR_INVALID_INPUT_FILE;
 
     // see if we're float
     if (WAVFormatHeader.nFormatTag == WAVE_FORMAT_IEEE_FLOAT)
         m_bFloat = true;
 
     // skip over any extra data in the header
+    const bool bExtensible = WAVFormatHeader.nFormatTag == WAVE_FORMAT_EXTENSIBLE;
+    if (bExtensible && (RIFFChunkHeader.nChunkBytes < sizeof(WAVFormatHeader) + WAV_EXTENSIBLE_BYTES ||
+        RIFFChunkHeader.nChunkBytes >= APE_BYTES_IN_MEGABYTE))
+        return APE_ERROR_INVALID_INPUT_FILE;
     if (RIFFChunkHeader.nChunkBytes != static_cast<uint32_t>(-1))
     {
         const int64 nWAVFormatHeaderExtra = static_cast<int64>(RIFFChunkHeader.nChunkBytes) - static_cast<int64>(sizeof(WAVFormatHeader));
@@ -414,47 +446,8 @@ int CWAVInputSource::AnalyzeSource()
             CSmartPtr<unsigned char> spWAVFormatHeaderExtra(nWAVFormatHeaderExtra);
             APE_RETURN_ON_ERROR(ReadSafe(m_spIO, spWAVFormatHeaderExtra, static_cast<int>(nWAVFormatHeaderExtra)))
 
-            // the extra specifies the format and it might not be PCM, so check
-            #pragma pack(push, 1)
-            struct CWAVFormatExtra
-            {
-                uint16 cbSize;
-                uint16 nValidBitsPerSample;
-                uint32 nChannelMask;
-                BYTE guidSubFormat[16];
-            };
-            #pragma pack(pop)
-
-            if (nWAVFormatHeaderExtra >= static_cast<APE::int64>(sizeof(CWAVFormatExtra)))
-            {
-                CWAVFormatExtra * pExtra = reinterpret_cast<CWAVFormatExtra *>(spWAVFormatHeaderExtra.GetPtr());
-
-                pExtra->cbSize = ConvertU16LE(pExtra->cbSize);
-                pExtra->nValidBitsPerSample = ConvertU16LE(pExtra->nValidBitsPerSample);
-                pExtra->nChannelMask = ConvertU32LE(pExtra->nChannelMask);
-
-                if (pExtra->cbSize == 22) // this can also be zero in which case there is meaningless data there
-                {
-                    const BYTE guidPCM[16] = { 1, 0, 0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113 }; // KSDATAFORMAT_SUBTYPE_PCM but that isn't cross-platform
-                    const BYTE guidFloat[16] = { 3, 0, 0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113 }; // KSDATAFORMAT_SUBTYPE_IEEE_FLOAT but that isn't cross-platform
-                    if ((memcmp(&pExtra->guidSubFormat, &guidPCM, 16) != 0) &&
-                        (memcmp(&pExtra->guidSubFormat, &guidFloat, 16) != 0))
-                    {
-                        // we're not PCM or float, so error
-                        return APE_ERROR_INVALID_INPUT_FILE;
-                    }
-
-                    // switch the format to float if we're the float subtype
-                    if (memcmp(&pExtra->guidSubFormat, &guidFloat, 16) == 0)
-                    {
-                        m_bFloat = true;
-                    }
-                }
-                else
-                {
-                    // size is not the size we understand so don't look at it
-                }
-            }
+            if (bExtensible && !ReadPCMSubFormat(spWAVFormatHeaderExtra.GetPtr(), nWAVFormatHeaderExtra, m_bFloat))
+                return APE_ERROR_INVALID_INPUT_FILE;
         }
     }
 
@@ -474,8 +467,8 @@ int CWAVInputSource::AnalyzeSource()
         {
             if (RIFFChunkHeader.nChunkBytes > (m_nFileBytes - m_spIO->GetPosition()))
             {
-                // just flag the chunk as going to the end of the file (previously we were returning APE_ERROR_INVALID_INPUT_FILE)
-                RIFFChunkHeader.nChunkBytes = static_cast<uint32_t>(-1);
+                // APE Studio：有明確長度的資料區塊截斷時回報錯誤。
+                return APE_ERROR_INVALID_INPUT_FILE;
             }
         }
 
@@ -485,13 +478,13 @@ int CWAVInputSource::AnalyzeSource()
             // found the data chunk
             bool bUnknownLength = (RIFFChunkHeader.nChunkBytes == static_cast<uint32_t>(-1));
             int64 nChunkBytes = RIFFChunkHeader.nChunkBytes;
+            if (bUnknownLength && nDS64DataBytes < 0 && memcmp(RIFFHeader.cRIFF, "RIFF", 4) != 0)
+                return APE_ERROR_INVALID_INPUT_FILE;
 
             // use the DS64 header if we found one
             if (bUnknownLength && (nDS64DataBytes >= 0))
             {
-                int64 nDSD64DataBytesBlockAligned = nDS64DataBytes;
-                nDSD64DataBytesBlockAligned = (nDSD64DataBytesBlockAligned / static_cast<int64>(m_wfeSource.nBlockAlign)) * static_cast<int64>(m_wfeSource.nBlockAlign);
-                nChunkBytes = nDSD64DataBytesBlockAligned;
+                nChunkBytes = nDS64DataBytes;
                 bUnknownLength = false;
             }
 
@@ -499,8 +492,12 @@ int CWAVInputSource::AnalyzeSource()
 
             // see if we're at the end after this and if so just break
             // otherwise store the position for seeking back to the beginning of the data chunk then seek to the next chunk
-            int64 nPosition = m_spIO->GetPosition();
-            int64 nPositionAfterChunk = nPosition + nChunkBytes;
+            const int64 nPosition = m_spIO->GetPosition();
+            if (nPosition < 0 || nPosition > 0xFFFFFFFFLL)
+                return APE_ERROR_INPUT_FILE_TOO_LARGE;
+            if (!bUnknownLength && ((nChunkBytes % m_wfeSource.nBlockAlign) != 0 ||
+                (m_nFileBytes != APE_FILE_SIZE_UNDEFINED && nChunkBytes > m_nFileBytes - nPosition)))
+                return APE_ERROR_INVALID_INPUT_FILE;
 
             // store the header bytes
             m_nHeaderBytes = static_cast<uint32>(nPosition);
@@ -510,7 +507,7 @@ int CWAVInputSource::AnalyzeSource()
                 break;
 
             // check for end or if the next chunk should be read
-            if (nPositionAfterChunk >= m_nFileBytes)
+            if (nChunkBytes >= m_nFileBytes - nPosition)
             {
                 // we're at the end after this, so just break the loop
                 break;
@@ -519,7 +516,7 @@ int CWAVInputSource::AnalyzeSource()
             {
                 // store the position to seek back to then skip this chunk and go onto the next
                 nDataChunk = nPosition;
-                m_spIO->Seek(nChunkBytes, SeekFileCurrent);
+                APE_RETURN_ON_ERROR(m_spIO->Seek(nChunkBytes + (nChunkBytes & 1), SeekFileCurrent))
             }
         }
         else if ((RIFFChunkHeader.cChunkLabel[0] == 'i' && RIFFChunkHeader.cChunkLabel[1] == 'd' && RIFFChunkHeader.cChunkLabel[2] == '3' && RIFFChunkHeader.cChunkLabel[3] == ' ') ||
@@ -588,29 +585,13 @@ int CWAVInputSource::AnalyzeSource()
             m_nDataBytes = (m_nDataBytes / m_wfeSource.nBlockAlign) * m_wfeSource.nBlockAlign; // block align
         }
     }
-    else if (m_nDataBytes > (m_nFileBytes - m_nHeaderBytes))
+    if (!m_bUnknownLengthFile)
     {
-        // handle data blocks that are bigger than the file
-        m_nDataBytes = m_nFileBytes - m_nHeaderBytes;
-        m_nDataBytes = (m_nDataBytes / m_wfeSource.nBlockAlign) * m_wfeSource.nBlockAlign; // block align
+        const int64 nTerminatingBytes = m_nFileBytes - m_nDataBytes - m_nHeaderBytes;
+        if (nTerminatingBytes > 0xFFFFFFFFLL)
+            return APE_ERROR_INPUT_FILE_TOO_LARGE;
+        m_nTerminatingBytes = static_cast<uint32_t>(nTerminatingBytes);
     }
-
-    // make sure the data bytes is a whole number of blocks
-    if ((m_nDataBytes != -1) && ((m_nDataBytes % m_wfeSource.nBlockAlign) != 0))
-    {
-        // we used to return APE_ERROR_INVALID_INPUT_FILE, but on 9/30/2026 this was changed to just shrink the number of data bytes
-        // any extra bytes will get encoded as terminating data, so it should remain bit perfect
-
-        // just shrink the number of data bytes
-        m_nDataBytes = (m_nDataBytes / m_wfeSource.nBlockAlign) * m_wfeSource.nBlockAlign;
-    }
-
-    // calculate the terminating bytes
-    m_nTerminatingBytes = static_cast<uint32_t>(m_nFileBytes - m_nDataBytes - m_nHeaderBytes);
-
-    // no terminating data if we're unknown length (like a pipe) since seeking to read it would fail
-    if (m_bUnknownLengthFile)
-        m_nTerminatingBytes = 0;
 
     // we made it this far, everything must be cool
     return APE_ERROR_SUCCESS;
@@ -621,7 +602,8 @@ int CWAVInputSource::ReadRIFFHeader(RIFF_CHUNK_HEADER & RIFFChunkHeader)
     // find the data chunk
     APE_RETURN_ON_ERROR(ReadSafe(m_spIO, &RIFFChunkHeader, sizeof(RIFFChunkHeader)))
     RIFFChunkHeader.nChunkBytes = ConvertU32LE(RIFFChunkHeader.nChunkBytes);
-    if (RIFFChunkHeader.nChunkBytes != static_cast<uint32_t>(-1))
+    // APE Studio：data 大小只含 PCM，對齊位元組在掃描時略過並保留在容器尾端。
+    if (RIFFChunkHeader.nChunkBytes != static_cast<uint32_t>(-1) && memcmp(RIFFChunkHeader.cChunkLabel, "data", 4) != 0)
         RIFFChunkHeader.nChunkBytes = APE_ALIGN_2_BYTE(RIFFChunkHeader.nChunkBytes); // RIFF chunks must be 2-byte aligned, so pad with an extra byte when necessary
     return APE_ERROR_SUCCESS;
 }
@@ -813,7 +795,9 @@ int CAIFFInputSource::AnalyzeSource()
             break;
         APE_RETURN_ON_ERROR(ReadSafe(m_spIO, &Chunk, sizeof(Chunk)))
         Chunk.nChunkBytes = ConvertU32BE(Chunk.nChunkBytes);
-        Chunk.nChunkBytes = (Chunk.nChunkBytes + 1) & static_cast<uint32_t>(~1L);
+        const int64 nPaddedBytes = static_cast<int64>(Chunk.nChunkBytes) + (Chunk.nChunkBytes & 1);
+        if (nPaddedBytes > nBytesLeft - static_cast<int64>(sizeof(Chunk)))
+            return APE_ERROR_INVALID_INPUT_FILE;
         bool bSeekToNextChunk = true;
 
         if (memcmp(Chunk.cChunkName, "COMM", 4) == 0)
@@ -832,6 +816,10 @@ int CAIFFInputSource::AnalyzeSource()
             Common.nSampleRateExponent = ConvertU16BE(Common.nSampleRateExponent);
             Common.nSampleRateMantissa = ConvertU64BE(Common.nSampleRateMantissa);
             const double dSampleRate = GetExtendedDouble(Common.nSampleRateExponent, Common.nSampleRateMantissa);
+            if (!(dSampleRate >= 1 && dSampleRate <= 0x7FFFFFFF) ||
+                Common.nChannels < APE_MINIMUM_CHANNELS || Common.nChannels > APE_MAXIMUM_CHANNELS ||
+                (Common.nSampleSize != 8 && Common.nSampleSize != 16 && Common.nSampleSize != 24 && Common.nSampleSize != 32))
+                return APE_ERROR_INVALID_INPUT_FILE;
             const uint32 nSampleRate = static_cast<uint32>(dSampleRate);
             m_bFloat = false;
 
@@ -881,6 +869,10 @@ int CAIFFInputSource::AnalyzeSource()
             }
 
             // copy the format information to the WAVEFORMATEX passed in
+            if (m_bFloat && Common.nSampleSize != 32)
+                return APE_ERROR_INVALID_INPUT_FILE;
+            if ((Chunk.nChunkBytes & 1) != 0)
+                APE_RETURN_ON_ERROR(m_spIO->Seek(1, SeekFileCurrent))
             FillWaveFormatEx(&m_wfeSource, m_bFloat ? WAVE_FORMAT_IEEE_FLOAT : WAVE_FORMAT_PCM, static_cast<int>(nSampleRate), static_cast<int>(Common.nSampleSize), static_cast<int>(Common.nChannels));
         }
         else if (memcmp(Chunk.cChunkName, "SSND", 4) == 0)
@@ -891,20 +883,24 @@ int CAIFFInputSource::AnalyzeSource()
                 uint32 offset;
                 uint32 blocksize;
             };
+            if (Chunk.nChunkBytes < sizeof(SSNDHeader) || m_wfeSource.nBlockAlign == 0)
+                return APE_ERROR_INVALID_INPUT_FILE;
             SSNDHeader Header;
             APE_RETURN_ON_ERROR(ReadSafe(m_spIO, &Header, sizeof(Header)))
-            m_nDataBytes = static_cast<int64>(Chunk.nChunkBytes) - 8;
-
-            // check the size
-            if ((Common.nFrames > 0) && (static_cast<int64>(m_nDataBytes / Common.nFrames) != static_cast<int64>(Common.nSampleSize * Common.nChannels / 8)))
+            const int64 nOffset = ConvertU32BE(Header.offset);
+            m_nDataBytes = static_cast<int64>(Common.nFrames) * m_wfeSource.nBlockAlign;
+            if (m_nDataBytes == 0 || nOffset + m_nDataBytes > static_cast<int64>(Chunk.nChunkBytes) - static_cast<int64>(sizeof(Header)))
                 return APE_ERROR_INVALID_INPUT_FILE;
 
-            // update the header bytes
-            m_nHeaderBytes = static_cast<uint32_t>(m_spIO->GetPosition());
+            // APE Studio：SSND 的 offset 屬於容器，PCM 由 COMM 宣告的音框數決定。
+            const int64 nAudioStart = m_spIO->GetPosition() + nOffset;
+            if (nAudioStart < 0 || nAudioStart > 0xFFFFFFFFLL)
+                return APE_ERROR_INPUT_FILE_TOO_LARGE;
+            m_nHeaderBytes = static_cast<uint32_t>(nAudioStart);
 
             // seek past the end of the SSND chunk
             bSeekToNextChunk = false;
-            m_spIO->Seek(static_cast<int64>(static_cast<size_t>(Chunk.nChunkBytes) - sizeof(Header)), SeekFileCurrent);
+            APE_RETURN_ON_ERROR(m_spIO->Seek(nPaddedBytes - static_cast<int64>(sizeof(Header)), SeekFileCurrent))
 
             // quit if we're not reading tags or we've already found the tag
             if ((m_pTag == APE_NULL) || (m_pTag->m_bFoundTag != false))
@@ -917,6 +913,8 @@ int CAIFFInputSource::AnalyzeSource()
             CSmartPtr<unsigned char> spTag;
             spTag.AllocateArray(nTagBytes);
             APE_RETURN_ON_ERROR(ReadSafe(m_spIO, spTag.GetPtr(), nTagBytes))
+            if ((Chunk.nChunkBytes & 1) != 0)
+                APE_RETURN_ON_ERROR(m_spIO->Seek(1, SeekFileCurrent))
 
             bSeekToNextChunk = false;
 
@@ -929,8 +927,7 @@ int CAIFFInputSource::AnalyzeSource()
 
         if (bSeekToNextChunk)
         {
-            const int nNextChunkBytes = static_cast<int>(Chunk.nChunkBytes);
-            m_spIO->Seek(nNextChunkBytes, SeekFileCurrent);
+            APE_RETURN_ON_ERROR(m_spIO->Seek(nPaddedBytes, SeekFileCurrent))
         }
     }
 
@@ -1122,12 +1119,12 @@ int CW64InputSource::AnalyzeSource()
                     break;
 
                 Header.nBytes = ConvertU64LE(Header.nBytes);
-                Header.nBytes = APE_ALIGN_8_BYTE(Header.nBytes);
-
                 // get / check chunk size
+                if (Header.nBytes < sizeof(Header) || Header.nBytes > static_cast<uint64>(m_nFileBytes))
+                    return APE_ERROR_INVALID_INPUT_FILE;
                 const int64 nChunkRemainingBytes = static_cast<int64>(Header.nBytes) - static_cast<int64>(sizeof(Header));
-                if ((m_spIO->GetPosition() + nChunkRemainingBytes) > m_nFileBytes)
-                    break;
+                if (nChunkRemainingBytes > m_nFileBytes - m_spIO->GetPosition())
+                    return APE_ERROR_INVALID_INPUT_FILE;
 
                 // switched based on the chunk type
                 if ((memcmp(&Header.guidIdentifier, &guidFMT, sizeof(APE_GUID)) == 0) &&
@@ -1146,29 +1143,36 @@ int CW64InputSource::AnalyzeSource()
                     Data.nBlockAlign = ConvertU16LE(Data.nBlockAlign);
                     Data.nBitsPerSample = ConvertU16LE(Data.nBitsPerSample);
 
-                    // skip the rest
-                    m_spIO->Seek(Align(nChunkRemainingBytes, 8) - static_cast<int64>(sizeof(Data)), SeekFileCurrent);
-
-                    // verify the format (must be WAVE_FORMAT_PCM or WAVE_FORMAT_EXTENSIBLE)
-                    m_bFloat = false;
-                    if (Data.nFormatTag == WAVE_FORMAT_IEEE_FLOAT)
+                    m_bFloat = (Data.nFormatTag == WAVE_FORMAT_IEEE_FLOAT);
+                    int64 nToSkip = Align(nChunkRemainingBytes, 8) - static_cast<int64>(sizeof(Data));
+                    if (Data.nFormatTag == WAVE_FORMAT_EXTENSIBLE)
                     {
-                        #ifndef APE_SUPPORT_FLOAT_COMPRESSION
-                            break;
-                        #endif
-                        m_bFloat = true;
+                        BYTE aryExtra[WAV_EXTENSIBLE_BYTES];
+                        const int64 nExtraBytes = nChunkRemainingBytes - static_cast<int64>(sizeof(Data));
+                        if (nExtraBytes < WAV_EXTENSIBLE_BYTES)
+                            return APE_ERROR_INVALID_INPUT_FILE;
+                        APE_RETURN_ON_ERROR(ReadSafe(m_spIO, aryExtra, sizeof(aryExtra)))
+                        if (!ReadPCMSubFormat(aryExtra, nExtraBytes, m_bFloat))
+                            return APE_ERROR_INVALID_INPUT_FILE;
+                        nToSkip -= WAV_EXTENSIBLE_BYTES;
                     }
-                    else if ((Data.nFormatTag != WAVE_FORMAT_PCM) && (Data.nFormatTag != WAVE_FORMAT_EXTENSIBLE))
+                    else if (Data.nFormatTag != WAVE_FORMAT_PCM && !m_bFloat)
                     {
                         break;
                     }
+                    #ifndef APE_SUPPORT_FLOAT_COMPRESSION
+                        if (m_bFloat)
+                            return APE_ERROR_INVALID_INPUT_FILE;
+                    #endif
+                    APE_RETURN_ON_ERROR(m_spIO->Seek(nToSkip, SeekFileCurrent))
 
                     // copy information over for internal storage
                     // may want to error check this header (bad avg bytes per sec, bad format, bad block align, etc...)
                     FillWaveFormatEx(&m_wfeSource, m_bFloat ? WAVE_FORMAT_IEEE_FLOAT : WAVE_FORMAT_PCM, static_cast<int>(Data.nSamplesPerSecond), static_cast<int>(Data.nBitsPerSample), static_cast<int>(Data.nChannels));
 
+                    if (m_wfeSource.nBlockAlign != Data.nBlockAlign || (m_bFloat && Data.nBitsPerSample != 32))
+                        return APE_ERROR_INVALID_INPUT_FILE;
                     m_wfeSource.nAvgBytesPerSec = Data.nAverageBytesPerSecond;
-                    m_wfeSource.nBlockAlign = Data.nBlockAlign;
 
                     bFormatChunkRead = true;
 
@@ -1204,8 +1208,8 @@ int CW64InputSource::AnalyzeSource()
     // we must read both the data and format chunks
     if (bDataChunkRead && bFormatChunkRead)
     {
-        // should error check this maybe
-        m_nDataBytes = APE_MIN(m_nDataBytes, m_nFileBytes - m_nHeaderBytes);
+        if (m_wfeSource.nBlockAlign == 0 || m_nDataBytes <= 0 || (m_nDataBytes % m_wfeSource.nBlockAlign) != 0)
+            return APE_ERROR_INVALID_INPUT_FILE;
 
         // get terminating bytes
         m_nTerminatingBytes = static_cast<uint32_t>(m_nFileBytes - m_nDataBytes - m_nHeaderBytes);
@@ -1358,11 +1362,20 @@ int CSNDInputSource::AnalyzeSource(int32 * pFlags)
             (Header.m_nDataOffset < m_nFileBytes))
         {
             // get sizes
+            if (Header.m_nChannels < APE_MINIMUM_CHANNELS || Header.m_nChannels > APE_MAXIMUM_CHANNELS)
+                return APE_ERROR_INPUT_FILE_UNSUPPORTED_CHANNEL_COUNT;
             m_nHeaderBytes = Header.m_nDataOffset;
             m_nDataBytes = m_nFileBytes - m_nHeaderBytes;
-            if (Header.m_nDataSize > 0)
-                m_nDataBytes = APE_MIN<int64>(Header.m_nDataSize, m_nDataBytes);
-            m_nTerminatingBytes = static_cast<uint32>(m_nFileBytes - m_nHeaderBytes - m_nDataBytes);
+            if (Header.m_nDataSize != 0xFFFFFFFFU)
+            {
+                if (Header.m_nDataSize == 0 || Header.m_nDataSize > m_nDataBytes)
+                    return APE_ERROR_INVALID_INPUT_FILE;
+                m_nDataBytes = Header.m_nDataSize;
+            }
+            const int64 nTerminatingBytes = m_nFileBytes - m_nHeaderBytes - m_nDataBytes;
+            if (nTerminatingBytes > 0xFFFFFFFFLL)
+                return APE_ERROR_INPUT_FILE_TOO_LARGE;
+            m_nTerminatingBytes = static_cast<uint32>(nTerminatingBytes);
 
             // set format
             if (Header.m_nEncoding == 1)
@@ -1422,7 +1435,7 @@ int CSNDInputSource::AnalyzeSource(int32 * pFlags)
         }
 
         // update return value
-        if (bSupportedFormat)
+        if (bSupportedFormat && m_wfeSource.nBlockAlign > 0 && (m_nDataBytes % m_wfeSource.nBlockAlign) == 0)
             bIsValid = true;
     }
 
@@ -1625,6 +1638,10 @@ int CCAFInputSource::AnalyzeSource()
                 AudioFormat.nBitsPerChannel = ConvertU32BE(AudioFormat.nBitsPerChannel);
                 AudioFormat.nChannelsPerFrame = ConvertU32BE(AudioFormat.nChannelsPerFrame);
                 AudioFormat.nFormatFlags = ConvertU32BE(AudioFormat.nFormatFlags);
+                if (AudioFormat.nChannelsPerFrame < APE_MINIMUM_CHANNELS || AudioFormat.nChannelsPerFrame > APE_MAXIMUM_CHANNELS)
+                    return APE_ERROR_INPUT_FILE_UNSUPPORTED_CHANNEL_COUNT;
+                if (!(AudioFormat.dSampleRate >= 1 && AudioFormat.dSampleRate <= 0x7FFFFFFF))
+                    return APE_ERROR_INPUT_FILE_UNSUPPORTED_SAMPLE_RATE;
 
                 // only support 8-bit, 16-bit, and 24-bit, maybe 32-bit
                 bool bFloat = false;
@@ -1679,8 +1696,8 @@ int CCAFInputSource::AnalyzeSource()
             m_nHeaderBytes = static_cast<uint32>(nChunkStart) + sizeof(nEditCount);
             m_nDataBytes = static_cast<int64>(nChunkBytes - sizeof(nEditCount));
 
-            // align at the block size
-            m_nDataBytes = (m_nDataBytes / m_wfeSource.nBlockAlign) * m_wfeSource.nBlockAlign;
+            if (m_nDataBytes <= 0 || (m_nDataBytes % m_wfeSource.nBlockAlign) != 0)
+                return APE_ERROR_INVALID_INPUT_FILE;
 
             // terminating bytes are whatever is left
             const int64 nTerminatingBytes = m_nFileBytes - (m_nHeaderBytes + m_nDataBytes);

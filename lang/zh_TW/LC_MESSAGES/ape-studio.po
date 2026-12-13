@@ -6,8 +6,8 @@ msgstr ""
 msgid "                          Default: next to the input file."
 msgstr "                          省略時輸出到輸入檔旁。"
 
-msgid "                          Jobs x threads never exceeds the logical processors; jobs are reduced if needed"
-msgstr "                          平行數 × 執行緒數不超過邏輯處理器數，超過時自動減少平行數"
+msgid "                          Threads and jobs are limited to fit the logical processor count"
+msgstr "                          依邏輯處理器數限制每檔執行緒數及平行工作數"
 
 msgid "                          Required for convert."
 msgstr "                          convert 必須指定。"

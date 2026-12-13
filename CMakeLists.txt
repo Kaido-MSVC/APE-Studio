@@ -38,6 +38,9 @@ function(ape_add_version_resource target filename description icon)
     set(rc "${CMAKE_CURRENT_BINARY_DIR}/${target}-version.rc")
     configure_file("${PROJECT_SOURCE_DIR}/cmake/version.rc.in" "${rc}" @ONLY)
     target_sources(${target} PRIVATE "${rc}")
+    set(manifest "${PROJECT_SOURCE_DIR}/cmake/long-path-aware.manifest")
+    target_link_options(${target} PRIVATE "/MANIFESTINPUT:${manifest}")
+    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}")
 endfunction()
 
 # 三語系翻譯（GUI 與 CLI 共用）：lang/<語言>/LC_MESSAGES/ape-studio.po

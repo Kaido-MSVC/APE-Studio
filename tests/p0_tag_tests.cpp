@@ -10,12 +10,14 @@
 #include <iostream>
 #include <iterator>
 #include <string>
+#include <thread>
 
 namespace fs = std::filesystem;
 
 namespace {
 
 bool replaced_after_write_failure = false;
+std::jthread close_pending_file;
 
 std::string read_bytes(const fs::path& path)
 {
@@ -61,6 +63,25 @@ unsigned long block_restore(const fs::path& target, const fs::path& staged, cons
     return out ? ERROR_UNABLE_TO_MOVE_REPLACEMENT_2 : ERROR_WRITE_FAULT;
 }
 
+unsigned long replace_with_delayed_cleanup(const fs::path& target, const fs::path& staged, const fs::path& backup)
+{
+    const auto pending = staged.parent_path() / L"pending-close";
+    const HANDLE handle = CreateFileW(pending.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                      nullptr, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+        return GetLastError();
+    if (!ReplaceFileW(target.c_str(), staged.c_str(), backup.c_str(), 0, nullptr, nullptr)) {
+        const auto error = GetLastError();
+        CloseHandle(handle);
+        return error;
+    }
+    close_pending_file = std::jthread([handle] {
+        Sleep(40);
+        CloseHandle(handle);
+    });
+    return ERROR_SUCCESS;
+}
+
 } // namespace
 
 int wmain(int argc, wchar_t** argv)
@@ -97,6 +118,18 @@ int wmain(int argc, wchar_t** argv)
         std::distance(fs::directory_iterator(root), fs::directory_iterator()) != 1)
         return 1;
     std::cout << "ok    partial replacement restored original and left no staging data\n";
+
+    const auto delayed_target = root / L"delayed.ape";
+    fs::copy_file(source, delayed_target);
+    const auto delayed = ape::detail::write_tags_transaction(delayed_target, edit,
+        {ape::detail::write_tags_unchecked, replace_with_delayed_cleanup});
+    if (close_pending_file.joinable())
+        close_pending_file.join();
+    if (!delayed || read_bytes(delayed_target) == original ||
+        std::distance(fs::directory_iterator(root), fs::directory_iterator()) != 2)
+        return 1;
+    fs::remove(delayed_target);
+    std::cout << "ok    delayed file close allowed staging cleanup after successful tag replacement\n";
 
     const auto blocked = ape::detail::write_tags_transaction(target, edit,
         {ape::detail::write_tags_unchecked, block_restore});

@@ -482,8 +482,15 @@ std::expected<TagWriteResult, Error> detail::write_tags_transaction(const fs::pa
         fs::remove(staged, cleanup_error);
         if (!cleanup_error && committed)
             fs::remove(backup, cleanup_error);
-        if (!cleanup_error)
-            fs::remove(staging, cleanup_error);
+        if (!cleanup_error) {
+            // NTFS 可能等待仍開啟的檔案完成刪除。只重試這個空目錄，保留實際清理失敗的回報。
+            for (int retries = 0;; ++retries) {
+                fs::remove(staging, cleanup_error);
+                if (cleanup_error != std::errc::directory_not_empty || retries == 5)
+                    break;
+                Sleep(20);
+            }
+        }
         if (!cleanup_error)
             return result;
         auto detail = path_to_utf8(staging) + " (" + std::to_string(cleanup_error.value()) + ")";

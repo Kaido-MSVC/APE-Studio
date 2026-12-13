@@ -21,7 +21,6 @@ namespace {
 
 constexpr std::wstring_view kAudioExtensions[] = {L".wav", L".wave", L".rf64", L".aif", L".aiff", L".aifc",
                                                    L".w64", L".snd", L".au", L".caf"};
-constexpr std::wstring_view kApeExtensions[] = {L".ape", L".apl"};
 
 std::wstring lower(std::wstring text)
 {
@@ -160,7 +159,7 @@ void QueueController::wire()
         if (encode)
             filters.push_back({ape::from_utf8(tr("Audio files")), L"*.wav;*.wave;*.rf64;*.aif;*.aiff;*.aifc;*.w64;*.snd;*.au;*.caf"});
         else
-            filters.push_back({ape::from_utf8(tr("Monkey's Audio files")), L"*.ape;*.apl"});
+            filters.push_back({ape::from_utf8(tr("Monkey's Audio files")), L"*.ape;*.mac;*.apl"});
         filters.push_back({ape::from_utf8(tr("All files")), L"*.*"});
         auto files = pick_files(ctx_.hwnd(), ctx_.settings.last_input_folder, filters);
         if (!files.empty()) {
@@ -232,8 +231,9 @@ void QueueController::sync_options_from_ui()
 void QueueController::refresh_texts()
 {
     const int cpus = ape::logical_processor_count();
-    const int jobs = ape::plan_parallel_jobs(ctx_.settings.jobs, ctx_.settings.threads, cpus);
-    ctx_.ui->global<Queue>().set_plan(to_ss(trf("{0} files at a time, {1} threads each", jobs, ctx_.settings.threads)));
+    const int threads = std::min(ctx_.settings.threads, cpus);
+    const int jobs = ape::plan_parallel_jobs(ctx_.settings.jobs, threads, cpus);
+    ctx_.ui->global<Queue>().set_plan(to_ss(trf("{0} files at a time, {1} threads each", jobs, threads)));
 }
 
 void QueueController::add_paths(std::vector<fs::path> paths)
@@ -247,22 +247,28 @@ void QueueController::add_paths(std::vector<fs::path> paths)
     ctx_.background.run([this, paths = std::move(paths), encode, recursive] {
         std::vector<Entry> found;
         int ignored = 0;
-        const std::span<const std::wstring_view> folder_filter =
-            encode ? std::span<const std::wstring_view>(kAudioExtensions) : std::span<const std::wstring_view>(kApeExtensions);
+        auto matches = [&](const fs::path& path) {
+            return encode ? has_extension(path, kAudioExtensions) : ape::sdk_file_kind(path) != ape::SdkFileKind::other;
+        };
         for (const auto& path : paths) {
             std::error_code ec;
             if (fs::is_directory(path, ec)) {
                 std::vector<fs::path> files;
-                auto collect = [&](auto&& iterator) {
-                    for (const auto& item : iterator) {
-                        if (item.is_regular_file(ec) && has_extension(item.path(), folder_filter))
-                            files.push_back(item.path());
+                auto collect = [&](auto iterator) {
+                    for (; !ec && iterator != decltype(iterator){}; iterator.increment(ec)) {
+                        std::error_code entry_error;
+                        if (iterator->is_regular_file(entry_error) && matches(iterator->path()))
+                            files.push_back(iterator->path());
+                        else if (entry_error)
+                            ++ignored;
                     }
                 };
                 if (recursive)
                     collect(fs::recursive_directory_iterator(path, fs::directory_options::skip_permission_denied, ec));
                 else
                     collect(fs::directory_iterator(path, fs::directory_options::skip_permission_denied, ec));
+                if (ec)
+                    ++ignored;
                 std::ranges::sort(files);
                 for (auto& file : files) {
                     Entry entry;
@@ -272,7 +278,7 @@ void QueueController::add_paths(std::vector<fs::path> paths)
                     found.push_back(std::move(entry));
                 }
             } else if (fs::is_regular_file(path, ec) &&
-                       (has_extension(path, kAudioExtensions) || has_extension(path, kApeExtensions))) {
+                       (has_extension(path, kAudioExtensions) || ape::sdk_file_kind(path) != ape::SdkFileKind::other)) {
                 Entry entry;
                 entry.path = path;
                 entry.key = key_for(path);
@@ -381,9 +387,10 @@ void QueueController::start()
     run->options.policy = kPolicies[s.overwrite];
     run->options.custom_output = s.custom_output;
     run->options.output_folder = s.output_folder;
-    run->options.threads = s.threads;
+    const int cpus = ape::logical_processor_count();
+    run->options.threads = std::min(s.threads, cpus);
     run->options.tag_import = s.import_tags ? ape::TagImport::convert : ape::TagImport::skip;
-    run->options.jobs = ape::plan_parallel_jobs(s.jobs, s.threads, ape::logical_processor_count());
+    run->options.jobs = ape::plan_parallel_jobs(s.jobs, run->options.threads, cpus);
 
     std::vector<std::pair<fs::path, fs::path>> inputs;  // 路徑與根資料夾的快照
     for (const auto index : indices) {

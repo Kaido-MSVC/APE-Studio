@@ -6,8 +6,8 @@ msgstr ""
 msgid "                          Default: next to the input file."
 msgstr "                          省略時は入力ファイルと同じ場所に出力します。"
 
-msgid "                          Jobs x threads never exceeds the logical processors; jobs are reduced if needed"
-msgstr "                          並列数 × スレッド数は論理プロセッサ数を超えません。超える場合は並列数を減らします"
+msgid "                          Threads and jobs are limited to fit the logical processor count"
+msgstr "                          論理プロセッサ数に合わせてスレッド数と並列ジョブ数を制限します"
 
 msgid "                          Required for convert."
 msgstr "                          convert では必須です。"

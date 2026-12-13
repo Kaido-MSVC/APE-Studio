@@ -3,6 +3,9 @@
 #include "CharacterHelper.h"
 #include "IAPEIO.h"
 #include "MACLib.h"
+#include <cerrno>
+#include <climits>
+#include <cstdlib>
 
 namespace APE
 {
@@ -11,6 +14,26 @@ namespace APE
 #define APE_LINK_IMAGE_FILE_TAG         "Image File="
 #define APE_LINK_START_BLOCK_TAG        "Start Block="
 #define APE_LINK_FINISH_BLOCK_TAG       "Finish Block="
+
+static bool ParseBlockNumber(const char * pText, int & nBlock)
+{
+    while (*pText == ' ' || *pText == '\t')
+        ++pText;
+    if (*pText == '\r' || *pText == '\n')
+        return false;
+
+    errno = 0;
+    char * pEnd = APE_NULL;
+    const long nValue = std::strtol(pText, &pEnd, 10);
+    if (pEnd == pText || errno == ERANGE || nValue < INT_MIN || nValue > INT_MAX)
+        return false;
+    while (*pEnd == ' ' || *pEnd == '\t')
+        ++pEnd;
+    if (*pEnd != 0 && *pEnd != '\r' && *pEnd != '\n')
+        return false;
+    nBlock = static_cast<int>(nValue);
+    return true;
+}
 
 CAPELink::CAPELink(const str_utfn * pFilename) :
     m_nStartBlock(0),
@@ -73,8 +96,9 @@ void CAPELink::ParseData(const char * pData, const str_utfn * pFilename)
                 (_strnicmp(pFinishBlock, APE_LINK_FINISH_BLOCK_TAG, strlen(APE_LINK_FINISH_BLOCK_TAG)) == 0))
             {
                 // get the start and finish blocks
-                m_nStartBlock = atoi(&pStartBlock[strlen(APE_LINK_START_BLOCK_TAG)]);
-                m_nFinishBlock = atoi(&pFinishBlock[strlen(APE_LINK_FINISH_BLOCK_TAG)]);
+                if (!ParseBlockNumber(&pStartBlock[strlen(APE_LINK_START_BLOCK_TAG)], m_nStartBlock) ||
+                    !ParseBlockNumber(&pFinishBlock[strlen(APE_LINK_FINISH_BLOCK_TAG)], m_nFinishBlock))
+                    return;
 
                 // get the path
                 char cImageFile[MAX_PATH + 1] = { 0 }; int nIndex = 0;

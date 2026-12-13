@@ -190,7 +190,7 @@ void print_help(std::string_view topic = {})
     if (spec->command != Command::info) {
         say(stdout, "  -j, --jobs <count>      Number of files processed at the same time (default: automatic)");
         say(stdout, "  -t, --threads <count>   SDK threads per file (default 1, up to 32)");
-        say(stdout, "                          Jobs x threads never exceeds the logical processors; jobs are reduced if needed");
+        say(stdout, "                          Threads and jobs are limited to fit the logical processor count");
     }
     say(stdout, "  -r, --recursive         Include subfolders of input folders");
     say(stdout, "  --json                  Print the result as JSON (UTF-8, to standard output)");
@@ -335,17 +335,19 @@ bool has_extension(const fs::path& path, std::span<const std::wstring_view> exte
 
 constexpr std::wstring_view kAudioExtensions[] = {L".wav", L".wave", L".rf64", L".aif", L".aiff", L".aifc",
                                                    L".w64", L".snd", L".au", L".caf"};
-constexpr std::wstring_view kApeExtensions[] = {L".ape"};
 
-std::vector<Task> expand_inputs(const Options& options, Command command)
+std::vector<Task> expand_inputs(const Options& options, Command command, bool allow_apl = true)
 {
-    const std::span<const std::wstring_view> extensions =
-        command == Command::encode ? std::span<const std::wstring_view>(kAudioExtensions)
-                                   : std::span<const std::wstring_view>(kApeExtensions);
+    auto matches = [&](const fs::path& path) {
+        if (command == Command::encode)
+            return has_extension(path, kAudioExtensions);
+        const auto kind = ape::sdk_file_kind(path);
+        return kind == ape::SdkFileKind::ape || (allow_apl && kind == ape::SdkFileKind::apl);
+    };
     std::vector<Task> tasks;
     std::set<std::wstring> seen;  // 重複項目只處理一次
 
-    auto add = [&](const fs::path& file, fs::path relative) {
+    auto add = [&](const fs::path& file, fs::path relative, std::optional<ape::Error> error = {}) {
         std::error_code ec;
         const fs::path canonical = fs::weakly_canonical(file, ec);
         if (!seen.insert(lower((ec ? file : canonical).native())).second)
@@ -353,6 +355,7 @@ std::vector<Task> expand_inputs(const Options& options, Command command)
         Task task;
         task.input = file;
         task.relative = std::move(relative);
+        task.setup_error = std::move(error);
         tasks.push_back(std::move(task));
     };
 
@@ -360,10 +363,14 @@ std::vector<Task> expand_inputs(const Options& options, Command command)
         std::error_code ec;
         if (fs::is_directory(input, ec)) {
             std::vector<fs::path> files;
-            auto collect = [&](auto&& iterator) {
-                for (const auto& entry : iterator) {
-                    if (entry.is_regular_file(ec) && has_extension(entry.path(), extensions))
-                        files.push_back(entry.path());
+            auto collect = [&](auto iterator) {
+                for (; !ec && iterator != decltype(iterator){}; iterator.increment(ec)) {
+                    std::error_code entry_error;
+                    if (iterator->is_regular_file(entry_error) && matches(iterator->path()))
+                        files.push_back(iterator->path());
+                    else if (entry_error)
+                        add(iterator->path(), iterator->path().lexically_relative(input),
+                            ape::make_error(ape::errc::input_not_found, ape::path_to_utf8(iterator->path())));
                 }
             };
             if (options.recursive)
@@ -373,10 +380,11 @@ std::vector<Task> expand_inputs(const Options& options, Command command)
             std::ranges::sort(files);
             for (const auto& file : files)
                 add(file, file.lexically_relative(input));
+            if (ec)
+                add(input, input.filename(), ape::make_error(ape::errc::input_not_found, ape::path_to_utf8(input)));
         } else {
-            add(input, input.filename());
-            if (!fs::exists(input, ec))
-                tasks.back().setup_error = ape::make_error(ape::errc::input_not_found, ape::path_to_utf8(input));
+            add(input, input.filename(), fs::exists(input, ec) ? std::nullopt :
+                std::optional{ape::make_error(ape::errc::input_not_found, ape::path_to_utf8(input))});
         }
     }
     return tasks;
@@ -655,7 +663,9 @@ int run_jobs(const CommandSpec& spec, const Options& options)
     }
     const ape::OutputPlan output_plan(outputs, sources.get());
 
-    const int jobs = ape::plan_parallel_jobs(options.jobs, options.threads, ape::logical_processor_count());
+    const int cpus = ape::logical_processor_count();
+    const int threads = std::min(options.threads, cpus);
+    const int jobs = ape::plan_parallel_jobs(options.jobs, threads, cpus);
     const bool show_progress = !options.json && tasks.size() == 1 && _isatty(_fileno(stderr));
     std::mutex print_mutex;
     std::size_t done = 0;
@@ -671,7 +681,7 @@ int run_jobs(const CommandSpec& spec, const Options& options)
             task.result = {ape::Status::failed, task.output, error, {}};
         } else {
             int last_percent = -1;
-            ape::RunOptions run{options.threads, g_stop.get_token(), {}, sources, &output_plan};
+            ape::RunOptions run{threads, g_stop.get_token(), {}, sources, &output_plan};
             if (show_progress) {
                 run.progress = [&](double fraction) {
                     const int percent = static_cast<int>(fraction * 100.0);
@@ -744,7 +754,7 @@ int run_jobs(const CommandSpec& spec, const Options& options)
     if (options.json) {
         ape::JsonWriter json;
         begin_report(json, spec.name);
-        json.field("jobs", jobs).field("threads_per_job", options.threads);
+        json.field("jobs", jobs).field("threads_per_job", threads);
         if (spec.has_level)
             json.field("level", ape::compression_level_name(std::to_underlying(options.level)));
         json.key("results").begin_array();
@@ -1049,7 +1059,8 @@ int run_tag(std::span<wchar_t*> args)
     Options expand;
     expand.inputs = options.inputs;
     expand.recursive = options.recursive;
-    std::vector<Task> tasks = expand_inputs(expand, Command::info);
+    const bool modifies_tag = options.action == "set" || options.action == "clear";
+    std::vector<Task> tasks = expand_inputs(expand, Command::info, !modifies_tag);
     if (tasks.empty()) {
         say(stderr, "Error: no APE files to process were found");
         return kExitFailure;

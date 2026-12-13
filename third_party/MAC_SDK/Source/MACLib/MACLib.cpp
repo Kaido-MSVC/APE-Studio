@@ -140,6 +140,15 @@ IAPEDecompress * __stdcall CreateIAPEDecompress(const str_utfn * pFilename, int 
                 return APE_NULL;
             }
             nStartBlock = APELink.GetStartBlock(); nFinishBlock = APELink.GetFinishBlock();
+            // APE Studio：保留 -1 的檔尾語意，其餘區段不可由 SDK 自動截短。
+            const int64 nImageBlocks = pAPEInfo->GetInfo(IAPEInfo::APE_INFO_TOTAL_BLOCKS);
+            if (nStartBlock < 0 || nStartBlock >= nImageBlocks ||
+                (nFinishBlock != -1 && (nFinishBlock <= nStartBlock || nFinishBlock > nImageBlocks)))
+            {
+                APE_SAFE_DELETE(pAPEInfo)
+                if (pErrorCode) *pErrorCode = APE_ERROR_INVALID_INPUT_FILE;
+                return APE_NULL;
+            }
         }
     }
     else if (StringIsEqual(pExtension, L".mac", false) || StringIsEqual(pExtension, L".ape", false) || StringIsEqual(pFilename, L"-", false))
@@ -467,6 +476,9 @@ int __stdcall CompressFileW2(const APE::str_utfn * pInputFilename, const APE::st
 
         if ((spInputSource == APE_NULL) || (nResult != APE_ERROR_SUCCESS))
             APE_THROW(nResult);
+
+        if (WaveFormatEx.nSamplesPerSec == 0 || WaveFormatEx.nSamplesPerSec > 0x7FFFFFFFU)
+            APE_THROW(APE_ERROR_INPUT_FILE_UNSUPPORTED_SAMPLE_RATE);
 
         // create the compressor
         spAPECompress.Assign(CreateIAPECompress());
