@@ -1,4 +1,4 @@
-編號	領域	功能	分類	納入 SDK 涵蓋率	已實作	驗收證據	專案位置（698f7c1）	SDK／文件依據	測試證據索引	限制與差異
+編號	領域	功能	分類	納入 SDK 涵蓋率	已實作	驗收證據	專案位置（基準或 P0）	SDK／文件依據	測試證據索引	限制與差異
 A01	編解碼	整檔 APE 編碼	COMPLETE	是	是	充足	兩端經 ape-core/src/core.cpp:417	MACLib.h:603 CompressFileW2；Compress/Sample 1	I:55–129；G encode	WAV 等代表輸入通過，同版四件 APE 全檔一致。
 A02	編解碼	五種壓縮等級與 Normal 預設	COMPLETE	是	是	充足	ape-core/src/core.cpp:312；ape-cli/src/main.cpp:184；ape-gui/ui/page_queue.slint:88	MACLib.h:71 五個 APE_COMPRESSION_LEVEL	I:55–69	五級各至少一筆 PCM 往返。
 A03	編解碼	整檔解碼與原容器還原	COMPLETE	是	是	充足	ape-core/src/core.cpp:358、462；ape-cli/src/main.cpp:392；ape-gui/src/queue_controller.cpp:92	MACLib.h:605 DecompressFileW2；MACLib.cpp:741；Decompress/Sample 1	I:55–129；H13；G decode	適用已驗證容器，廠商編碼器版本另列。
@@ -32,7 +32,7 @@ T04	標籤	APEv2 二進位封面讀寫與匯出	COMPLETE	是	是	充足	ape-core
 T05	標籤	Cuesheet 欄位輸入、匯出與文字編碼	EXTRA	否	是	充足	ape-core/src/tag.cpp:629、646；CLI :1015；GUI tag_controller.cpp:165–223	APETag.h 一般文字欄位；無 MACLib CUE 語法 API	I:170–177；S；M §2	CLI 驗 UTF-8、UTF-16 LE、Big5／ACP 與匯出；GUI 的實際點選另驗。
 T06	標籤	編碼時 ID3v2.3／2.4 及 LIST INFO 匯入	EXTRA	否	是	充足	ape-core/src/tag_import.cpp:150；id3v2.cpp:348；core.cpp:417	MACLib.h:242 IID3v2Tag 只是介面；:603 可帶 pTag；專案自己解析	I:200–241；G 開關；H13	優先 ID3v2，沒有時使用 LIST INFO；保留原始區塊。
 T07	標籤	來源標籤修復、唯讀與邊界保護	COMPLETE	否	是	充足	ape-core/src/tag.cpp:144、229、359、430；GUI tag_controller.cpp:296	APETag.cpp:189、925；專案加上安全界線	I:185–199；S；AS	損毀處理、APL 及 3.98 前限制未被升版取消。
-T08	標籤	標籤儲存跨失敗的資料完整性	PARTIAL	否	是	有限	ape-core/src/tag.cpp:264、439、535–558	APETag.cpp:189 Save／925 Remove 為原地操作	I 有正常讀寫、唯讀與預檢；無可控儲存失敗回復案例	已備份檔尾；回復失敗未確認；附回 ID3v1 失敗可能回報失敗但 APEv2 已更新。
+T08	標籤	標籤儲存跨失敗的資料完整性	COMPLETE	否	是	充足	P0 ape-core/src/tag.cpp:430、442、548；tests/p0_tag_tests.cpp	Win32 ReplaceFileW 與 MoveFileExW；APETag.cpp Save	P0：分段寫入失敗、鎖定、權限拒絕、回復成功及失敗、PCM 一致；Release／ASan	同磁碟區暫存與原檔備份；失敗時保留已確認的回復資料，多重硬連結拒絕原地編輯。
 T09	標籤	原樣保留任意二進位欄位的公開編輯介面	PARTIAL	是	是	有限	ape-core/include/ape/tag.h TagEdit；ape-core/src/tag.cpp:519；CLI :816；GUI tag_controller.cpp:99	APETag.h SetFieldBinary	I 驗封面與 convert 保留；無通用二進位編輯介面驗收	核心具備一般二進位欄位寫入，前端只公開封面；維持未編輯二進位資料。
 T10	標籤	WIC 封面縮圖及文件切換防護	EXTRA	否	是	充足	ape-gui/src/cover_image.cpp:28；tag_controller.cpp:104、168、256；tag_edit.cpp	MACLib 只供標籤資料；WIC 專案整合	S gui_logic_tests；AS；M §2	已測有界縮圖與世代／操作票證；GUI 全流程見 U07。
 T11	標籤	解碼將 APE 標籤轉寫到音訊容器	OUT OF SCOPE	否	否	不適用	ape-core/src/core.cpp:462；規格 §5.5.1	DecompressFileW2 還原既有容器；未提供 APEv2 → 各容器轉換	I 原始容器逐位元組還原	維持原始容器還原，不加入額外寫入模式。
@@ -42,7 +42,7 @@ L03	APL	CUE 解析、產生 APL、掛載或編輯映像軌道	OUT OF SCOPE	否	�
 L04	APL	APL 片段重新壓縮入口與行為	UNVERIFIED	是	是	有限	ape-core/src/core.cpp:474；CLI :330、686；GUI queue_controller.cpp:24、427	MACLib.cpp:129、741；MACLib.h:606	I/S 有 APL 解碼及拒絕分支，無合法 APL 轉換獨立結果	驗片段、原始映像不變、skip 條件與標籤規則後才承諾。
 U01	操作	平面批次、去重與輸出目錄	COMPLETE	否	是	充足	ape-cli/src/main.cpp:340、392；ape-gui/src/queue_controller.cpp:243、406	MACLib 整檔 API；批次為專案排程	I:140–152；G GUI 批次；M §1	CLI/GUI 檔案篩選有差異，見 U06。
 U02	操作	輸出政策、來源辨識、暫存與清理	COMPLETE	否	是	充足	ape-core/src/core.cpp:153、210、256、539、561	整檔 SDK API；提交由應用 Win32 I/O 處理	I:19–41、140–146；S；AS	覆寫／略過／改名／失敗；硬連結、junction、大小寫。8.3 未驗。
-U03	操作	同批次不同工作輸出碰撞	PARTIAL	否	是	有限	ape-cli/src/main.cpp:392、636；ape-gui/src/queue_controller.cpp:92、406；ape-core/src/core.cpp:210	批次檔名規劃屬應用責任；MoveFileExW 提交	I/S 有輸出指到來源，無兩個新任務共享一個目的的案例	覆寫模式後完成者可取代另一工作結果，兩個工作可各自顯示成功；原始碼推導。
+U03	操作	同批次不同工作輸出碰撞	COMPLETE	否	是	充足	P0 ape-core/src/core.cpp:631；ape-cli/src/main.cpp:636；ape-gui/src/queue_controller.cpp:406	CompareStringOrdinal、檔案身分與 MoveFileExW；應用程式排程	P0：單工／平行 GUI、CLI，同名、相對路徑、硬連結、編號改名與保留既有輸出	派工前拒絕同一目的；來源保護、單筆合法覆寫及不同工作輸出獨立。
 U04	操作	進度、取消與狀態回報	COMPLETE	是	是	充足	ape-core/src/core.cpp ProgressBridge；batch.cpp:10；CLI :636、1061；GUI queue_controller.cpp:406、440	MACLib.h:108–126 progress／kill callbacks	I:17–22；S：CLI tag Ctrl+Break；G 批次	核心取消／清理和 CLI 控制事件已驗；GUI 手動中止另列。
 U05	操作	拖曳、原生對話方塊及實際 GUI 取消	UNVERIFIED	否	是	有限	ape-gui/src/win32_drop_target.cpp:70、105；win32_dialogs.cpp；queue_controller.cpp:157、440；main.cpp:344	Win32 IDropTarget、Slint callbacks 接到共用核心	M §1、§3；G 自動派工；I 核心取消	自動開啟與測試入口不等於實際拖放／對話方塊／中止驗收。
 U06	操作	GUI 與 CLI 的 APE 輸入篩選對等	PARTIAL	否	是	有限	ape-cli/src/main.cpp:338；ape-gui/src/queue_controller.cpp:24、161、251	MACLib.cpp:129–145 支援 .apl、.mac、.ape	I/S 合法 APL 直接路徑；無雙端資料夾混合矩陣	CLI 掃描只有 .ape、GUI 掃描 .ape/.apl；.mac 兩端掃描未收；採模式別政策。

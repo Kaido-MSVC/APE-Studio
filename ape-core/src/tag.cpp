@@ -260,7 +260,7 @@ std::optional<Error> check_writable(const fs::path& file)
     return std::nullopt;
 }
 
-// 把檔案截到 offset 後寫入 tail（還原原標籤，或附加回 ID3v1）
+// 在暫存副本的檔尾附回 ID3v1。
 bool write_tail(const fs::path& file, std::int64_t offset, const unsigned char* data, std::size_t size)
 {
     HANDLE handle = CreateFileW(file.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -272,8 +272,7 @@ bool write_tail(const fs::path& file, std::int64_t offset, const unsigned char* 
     DWORD written = 0;
     if (ok && size > 0)
         ok = WriteFile(handle, data, static_cast<DWORD>(size), &written, nullptr) && written == size;
-    CloseHandle(handle);
-    return ok;
+    return CloseHandle(handle) && ok;
 }
 
 FieldType type_from_flags(int flags)
@@ -433,7 +432,117 @@ std::expected<TagWriteResult, Error> write_tags(const fs::path& file, const TagE
         return std::unexpected(*std::move(error));
     if (auto error = check_tag_write_supported(file))
         return std::unexpected(*std::move(error));
-    return detail::write_tags_unchecked(file, edit);
+    return detail::write_tags_transaction(file, edit, {detail::write_tags_unchecked,
+        [](const fs::path& target, const fs::path& staged, const fs::path& backup) -> DWORD {
+            return ReplaceFileW(target.c_str(), staged.c_str(), backup.c_str(), 0, nullptr, nullptr)
+                ? ERROR_SUCCESS : GetLastError();
+        }});
+}
+
+std::expected<TagWriteResult, Error> detail::write_tags_transaction(const fs::path& file, const TagEdit& edit,
+                                                                   const TagTransactionOps& ops)
+{
+    if (auto error = check_writable(file))
+        return std::unexpected(*std::move(error));
+
+    std::error_code error;
+    const auto target = fs::canonical(file, error);
+    if (error)
+        return std::unexpected(make_error(errc::tag_write, path_to_utf8(file)));
+    const auto original_id = file_id(target);
+    if (!original_id || file_id(file) != original_id)
+        return std::unexpected(make_error(errc::tag_changed, path_to_utf8(file)));
+
+    // 複製與編輯期間禁止其他寫入，保留刪除共享以便 ReplaceFileW 完成同磁碟區提交。
+    HANDLE handle = CreateFileW(target.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
+                                nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+        const DWORD code = GetLastError();
+        return std::unexpected(make_error(code == ERROR_SHARING_VIOLATION ? APE_ERROR_OPENING_FILE_IN_USE
+                                         : code == ERROR_ACCESS_DENIED ? APE_ERROR_UAC_PERMISSION : errc::tag_write,
+                                         trf("Win32 error {}", code)));
+    }
+    std::unique_ptr<void, decltype(&CloseHandle)> original(handle, CloseHandle);
+    BY_HANDLE_FILE_INFORMATION initial{};
+    if (!GetFileInformationByHandle(original.get(), &initial))
+        return std::unexpected(make_error(errc::tag_write, trf("Win32 error {}", GetLastError())));
+    if (initial.nNumberOfLinks != 1)
+        return std::unexpected(make_error(errc::tag_multiple_links, path_to_utf8(file)));
+    if (file_id(target) != original_id || file_id(file) != original_id)
+        return std::unexpected(make_error(errc::tag_changed, path_to_utf8(file)));
+
+    const auto staging = make_staging_directory(target, error);
+    if (error)
+        return std::unexpected(make_error(errc::tag_write, path_to_utf8(target.parent_path())));
+    const auto staged = staging / L"edited.ape";
+    const auto backup = staging / L"original.ape";
+    using Result = std::expected<TagWriteResult, Error>;
+    auto clean = [&](Result result, bool committed = false) -> Result {
+        std::error_code cleanup_error;
+        fs::remove(staged, cleanup_error);
+        if (!cleanup_error && committed)
+            fs::remove(backup, cleanup_error);
+        if (!cleanup_error)
+            fs::remove(staging, cleanup_error);
+        if (!cleanup_error)
+            return result;
+        auto detail = path_to_utf8(staging) + " (" + std::to_string(cleanup_error.value()) + ")";
+        if (!result)
+            detail += "\n" + result.error().message;
+        return std::unexpected(make_error(committed ? errc::tag_backup_retained : errc::temporary_cleanup,
+                                         std::move(detail)));
+    };
+
+    Result edited;
+    try {
+        if (!CopyFileW(target.c_str(), staged.c_str(), TRUE))
+            return clean(std::unexpected(make_error(errc::tag_write, trf("Win32 error {}", GetLastError()))));
+        edited = ops.edit_staged(staged, edit);
+        if (!edited)
+            return clean(std::move(edited));
+    } catch (const std::bad_alloc&) {
+        return clean(std::unexpected(make_error(APE_ERROR_INSUFFICIENT_MEMORY)));
+    } catch (const fs::filesystem_error& failure) {
+        return clean(std::unexpected(make_error(errc::tag_write, failure.what())));
+    }
+    {
+        HANDLE staged_handle = CreateFileW(staged.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+                                          FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (staged_handle == INVALID_HANDLE_VALUE)
+            return clean(std::unexpected(make_error(errc::tag_write, trf("Win32 error {}", GetLastError()))));
+        const DWORD flush_error = FlushFileBuffers(staged_handle) ? ERROR_SUCCESS : GetLastError();
+        const DWORD close_error = CloseHandle(staged_handle) ? ERROR_SUCCESS : GetLastError();
+        if (flush_error || close_error)
+            return clean(std::unexpected(make_error(errc::tag_write, trf("Win32 error {}", flush_error ? flush_error : close_error))));
+    }
+
+    BY_HANDLE_FILE_INFORMATION before_replace{};
+    if (!GetFileInformationByHandle(original.get(), &before_replace) || before_replace.nNumberOfLinks != 1 ||
+        file_id(target) != original_id || file_id(file) != original_id)
+        return clean(std::unexpected(make_error(errc::tag_changed, path_to_utf8(file))));
+    const auto staged_id = file_id(staged);
+    if (!staged_id)
+        return clean(std::unexpected(make_error(errc::tag_write, path_to_utf8(staged))));
+    const DWORD replace_error = ops.replace(target, staged, backup);
+    original.reset();
+    if (replace_error == ERROR_SUCCESS) {
+        if (file_id(backup) != original_id || file_id(target) != staged_id)
+            return std::unexpected(make_error(errc::tag_recovery, path_to_utf8(staging)));
+        return clean(std::move(edited), true);
+    }
+
+    const auto replacement_failure = std::unexpected(make_error(errc::tag_write, trf("Win32 error {}", replace_error)));
+    // ReplaceFileW 失敗後可能已把原檔移到備份。回復時不得取代該路徑的新檔案。
+    if (file_id(backup) == original_id) {
+        if (MoveFileExW(backup.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH))
+            return clean(replacement_failure);
+        const DWORD recovery_error = GetLastError();
+        return std::unexpected(make_error(errc::tag_recovery,
+            path_to_utf8(backup) + " (" + trf("Win32 error {}", recovery_error) + ")"));
+    }
+    if (replace_error == ERROR_UNABLE_TO_MOVE_REPLACEMENT_2 || file_id(target) != original_id)
+        return std::unexpected(make_error(errc::tag_recovery, path_to_utf8(staging)));
+    return clean(replacement_failure);
 }
 
 std::expected<TagWriteResult, Error> detail::write_tags_unchecked(const fs::path& file, const TagEdit& edit)
@@ -466,17 +575,12 @@ std::expected<TagWriteResult, Error> detail::write_tags_unchecked(const fs::path
     if (layout->corrupt && !edit.clear)
         return std::unexpected(make_error(errc::corrupt_tag, path_to_utf8(file)));
 
-    // 保留原標籤區，寫入失敗時還原
-    const std::int64_t tail_size = layout->file_size - layout->region_start;
-    const auto original_tail = tail_size > 0 ? read_range(file, layout->region_start, tail_size)
-                                             : std::optional<std::vector<unsigned char>>(std::in_place);
-    if (!original_tail)
-        return std::unexpected(make_error(APE_ERROR_IO_READ, path_to_utf8(file)));
-
     TagWriteResult result;
     result.id3v1_present = layout->has_id3;
     {
         std::unique_ptr<APE::IAPETag> tag(CreateIAPETagFromFilename(file.c_str(), true));
+        if (!tag)
+            return std::unexpected(make_error(errc::tag_write, path_to_utf8(file)));
 
         // 移除 SDK 由 ID3v1 帶入、但 APE 標籤沒有的欄位
         for (int i = 0;;) {
@@ -485,10 +589,12 @@ std::expected<TagWriteResult, Error> detail::write_tags_unchecked(const fs::path
                 break;
             const std::string name = to_utf8(field->GetFieldName());
             const auto values = split_values(field->GetFieldValue(), field->GetFieldValueSize(), false);
-            if (is_id3_filler(*layout, name, values.empty() ? std::string_view() : values.front()))
-                tag->RemoveField(i);
-            else
+            if (is_id3_filler(*layout, name, values.empty() ? std::string_view() : values.front())) {
+                if (tag->RemoveField(i) != APE_ERROR_SUCCESS)
+                    return std::unexpected(make_error(errc::tag_write, name));
+            } else {
                 ++i;
+            }
         }
 
         auto check_read_only = [&](std::string_view name) -> std::optional<Error> {
@@ -503,12 +609,18 @@ std::expected<TagWriteResult, Error> detail::write_tags_unchecked(const fs::path
                 if (field->GetIsReadOnly() && !layout->corrupt)
                     return std::unexpected(make_error(errc::read_only_field, to_utf8(field->GetFieldName())));
             }
-            tag->ClearFields();
+            if (tag->ClearFields() != APE_ERROR_SUCCESS)
+                return std::unexpected(make_error(errc::tag_write, path_to_utf8(file)));
         }
+        auto remove_field = [&](std::string_view name) {
+            const auto sdk_name = wide_name(name);
+            return !tag->GetTagField(sdk_name.c_str()) || tag->RemoveField(sdk_name.c_str()) == APE_ERROR_SUCCESS;
+        };
         for (const auto& name : edit.remove) {
             if (auto error = check_read_only(name))
                 return std::unexpected(*std::move(error));
-            tag->RemoveField(wide_name(name).c_str());
+            if (!remove_field(name))
+                return std::unexpected(make_error(errc::tag_write, name));
         }
         for (const auto& item : edit.set_text) {
             if (auto error = check_read_only(item.name))
@@ -520,7 +632,8 @@ std::expected<TagWriteResult, Error> detail::write_tags_unchecked(const fs::path
                 joined += item.values[i];
             }
             if (joined.empty()) {
-                tag->RemoveField(wide_name(item.name).c_str());
+                if (!remove_field(item.name))
+                    return std::unexpected(make_error(errc::tag_write, item.name));
                 continue;
             }
             if (tag->SetFieldBinary(wide_name(item.name).c_str(), joined.data(), static_cast<APE::intn>(joined.size()),
@@ -539,22 +652,26 @@ std::expected<TagWriteResult, Error> detail::write_tags_unchecked(const fs::path
         while (tag->GetTagField(result.field_count) != nullptr)
             ++result.field_count;
 
-        if (tag->Save(false) != APE_ERROR_SUCCESS) {
-            tag.reset();  // 先關閉 SDK 的檔案代碼再還原
-            write_tail(file, layout->region_start, original_tail->data(), original_tail->size());
+        if (tag->Save(false) != APE_ERROR_SUCCESS)
             return std::unexpected(make_error(errc::tag_write, path_to_utf8(file)));
-        }
     }
 
     if (layout->has_id3) {
         if (edit.keep_id3v1) {
-            const auto size = static_cast<std::int64_t>(fs::file_size(file));
-            if (!write_tail(file, size, layout->id3.data(), layout->id3.size()))
+            std::error_code size_error;
+            const auto size = fs::file_size(file, size_error);
+            if (size_error || size > INT64_MAX ||
+                !write_tail(file, static_cast<std::int64_t>(size), layout->id3.data(), layout->id3.size()))
                 return std::unexpected(make_error(errc::tag_write, std::string(tr("Cannot append the ID3v1 tag back"))));
         } else {
             result.id3v1_removed = true;
         }
     }
+    const auto saved = analyze_layout(file);
+    if (!saved || saved->overlaps || saved->corrupt || saved->region_start != layout->region_start ||
+        saved->ape_names.size() != static_cast<std::size_t>(result.field_count) ||
+        saved->has_id3 != (layout->has_id3 && edit.keep_id3v1))
+        return std::unexpected(make_error(errc::tag_write, path_to_utf8(file)));
     return result;
 }
 

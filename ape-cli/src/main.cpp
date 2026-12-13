@@ -645,12 +645,15 @@ int run_jobs(const CommandSpec& spec, const Options& options)
 
     // 派工前收集整批來源檔的實際身分：輸出指到任何一個來源（含硬連結、短檔名等別名）時一律拒絕
     auto sources = std::make_shared<ape::SourceSet>();
+    std::vector<fs::path> outputs(tasks.size());
     if (spec.has_output) {
-        for (const Task& task : tasks) {
-            if (!task.setup_error)
-                sources->add(task.input);
+        for (std::size_t i = 0; i < tasks.size(); ++i) {
+            sources->add(tasks[i].input);
+            if (!tasks[i].setup_error)
+                outputs[i] = tasks[i].output;
         }
     }
+    const ape::OutputPlan output_plan(outputs, sources.get());
 
     const int jobs = ape::plan_parallel_jobs(options.jobs, options.threads, ape::logical_processor_count());
     const bool show_progress = !options.json && tasks.size() == 1 && _isatty(_fileno(stderr));
@@ -664,9 +667,11 @@ int run_jobs(const CommandSpec& spec, const Options& options)
 
         if (task.setup_error) {
             task.result = {ape::Status::failed, task.output, task.setup_error, {}};
+        } else if (const auto& error = output_plan.error(index)) {
+            task.result = {ape::Status::failed, task.output, error, {}};
         } else {
             int last_percent = -1;
-            ape::RunOptions run{options.threads, g_stop.get_token(), {}, sources};
+            ape::RunOptions run{options.threads, g_stop.get_token(), {}, sources, &output_plan};
             if (show_progress) {
                 run.progress = [&](double fraction) {
                     const int percent = static_cast<int>(fraction * 100.0);
@@ -1050,6 +1055,46 @@ int run_tag(std::span<wchar_t*> args)
         return kExitFailure;
     }
 
+    const bool export_cover = options.action == "export-cover";
+    const bool exporting = export_cover || options.action == "export-cue";
+    const std::string_view wanted = export_cover ? std::string_view(options.export_field) : ape::kCuesheetField;
+    const std::wstring cover_suffix = iequals_ascii(wanted, ape::kCoverFront) ? L".cover-front"
+                                    : iequals_ascii(wanted, ape::kCoverBack) ? L".cover-back" : L".cover";
+    auto find_field = [&](const ape::TagInfo& tag) {
+        return std::ranges::find_if(tag.fields, [&](const ape::TagField& f) { return iequals_ascii(f.name, wanted); });
+    };
+    ape::SourceSet export_sources;
+    std::vector<fs::path> export_outputs(tasks.size());
+    if (exporting) {
+        for (std::size_t i = 0; i < tasks.size() && !g_stop.stop_requested(); ++i) {
+            auto& task = tasks[i];
+            export_sources.add(task.input);
+            if (task.setup_error)
+                continue;
+            if (!export_cover) {
+                export_outputs[i] = export_path(options, task.input, L".cue");
+                continue;
+            }
+            const auto tag = ape::read_tags(task.input);
+            if (!tag) {
+                task.setup_error = tag.error();
+                continue;
+            }
+            const auto field = find_field(*tag);
+            if (field == tag->fields.end()) {
+                task.setup_error = ape::make_error(ape::errc::field_not_found, std::string(wanted));
+                continue;
+            }
+            const auto image = ape::parse_cover_value(field->data);
+            if (!image) {
+                task.setup_error = image.error();
+                continue;
+            }
+            export_outputs[i] = export_path(options, task.input, cover_suffix + ape::from_utf8(image->extension));
+        }
+    }
+    const ape::OutputPlan export_plan(export_outputs, &export_sources);
+
     ape::JsonWriter json;
     if (options.json) {
         begin_report(json, "tag");
@@ -1067,14 +1112,13 @@ int run_tag(std::span<wchar_t*> args)
         std::optional<ape::TagInfo> shown;
         std::optional<ape::TagWriteResult> written;
         auto fail = [&](ape::Error error) { task.result = {ape::Status::failed, {}, std::move(error), {}}; };
-        // 匯出的目的地不得是來源（APE／APL 與其映像檔）
-        ape::SourceSet export_sources;
-
         // Ctrl+C：已處理的檔案保留結果，尚未開始的檔案不再修改（docs/cli.md：結束代碼 130）
         if (g_stop.stop_requested()) {
             task.result = {ape::Status::cancelled, {}, ape::make_error(ape::errc::cancelled), {}};
         } else if (task.setup_error) {
             fail(*task.setup_error);
+        } else if (const auto& error = export_plan.error(index - 1)) {
+            fail(*error);
         } else if (options.action == "show") {
             if (auto tag = ape::read_tags(task.input))
                 shown = std::move(*tag);
@@ -1088,24 +1132,20 @@ int run_tag(std::span<wchar_t*> args)
         } else {
             // export-cover／export-cue
             const auto tag = ape::read_tags(task.input);
-            export_sources.add(task.input);
+            const auto& output = export_outputs[index - 1];
             if (!tag) {
                 fail(tag.error());
             } else {
-                const bool cover = options.action == "export-cover";
-                const std::string_view wanted = cover ? std::string_view(options.export_field) : ape::kCuesheetField;
-                const auto field = std::ranges::find_if(tag->fields, [&](const ape::TagField& f) { return iequals_ascii(f.name, wanted); });
+                const auto field = find_field(*tag);
                 if (field == tag->fields.end()) {
                     fail(ape::make_error(ape::errc::field_not_found, std::string(wanted)));
-                } else if (cover) {
+                } else if (export_cover) {
                     if (const auto image = ape::parse_cover_value(field->data); !image) {
                         fail(image.error());
+                    } else if (export_path(options, task.input, cover_suffix + ape::from_utf8(image->extension)) != output) {
+                        fail(ape::make_error(ape::errc::commit_output, ape::path_to_utf8(output)));
                     } else {
-                        const std::wstring suffix = iequals_ascii(wanted, ape::kCoverFront) ? L".cover-front"
-                                                    : iequals_ascii(wanted, ape::kCoverBack) ? L".cover-back"
-                                                                                             : L".cover";
-                        task.result = ape::write_file(export_path(options, task.input, suffix + ape::from_utf8(image->extension)),
-                                                      image->data, options.policy, &export_sources);
+                        task.result = ape::write_file(output, image->data, options.policy, &export_sources, &export_plan);
                     }
                 } else {
                     std::string text;
@@ -1113,8 +1153,7 @@ int run_tag(std::span<wchar_t*> args)
                         text += (i ? "\r\n" : "") + field->values[i];
                     std::vector<unsigned char> bytes{0xEF, 0xBB, 0xBF};  // UTF-8 BOM（規格 5.5.4）
                     bytes.insert(bytes.end(), text.begin(), text.end());
-                    task.result = ape::write_file(export_path(options, task.input, L".cue"), bytes, options.policy,
-                                                  &export_sources);
+                    task.result = ape::write_file(output, bytes, options.policy, &export_sources, &export_plan);
                 }
             }
         }

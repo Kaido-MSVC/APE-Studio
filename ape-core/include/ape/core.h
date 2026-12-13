@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -68,6 +69,12 @@ inline constexpr int output_is_source = 9017;     // 輸出指到同一批次的
 inline constexpr int apl_read_only = 9018;        // APL 連結檔只能讀取（規格 5.5.1）
 inline constexpr int tag_legacy_format = 9019;    // 舊版 APE 無法確認音訊結尾，不寫入標籤
 inline constexpr int invalid_seek_table = 9020;   // seek table 項目數少於音框數
+inline constexpr int output_conflict = 9021;
+inline constexpr int tag_recovery = 9022;
+inline constexpr int tag_changed = 9023;
+inline constexpr int tag_multiple_links = 9024;
+inline constexpr int tag_backup_retained = 9025;
+inline constexpr int temporary_cleanup = 9026;
 } // namespace errc
 
 struct Error {
@@ -110,11 +117,28 @@ private:
     std::set<FileId> ids_;
 };
 
+// 派工前固定目標集合。重複目標的工作皆拒絕，編號改名不能占用其他工作的目標。
+class OutputPlan {
+public:
+    explicit OutputPlan(std::span<const std::filesystem::path> outputs, const SourceSet* sources = nullptr);
+    const std::optional<Error>& error(std::size_t index) const { return errors_[index]; }
+    bool reserved(const std::filesystem::path& path) const;
+
+private:
+    struct PathLess {
+        bool operator()(const std::wstring& left, const std::wstring& right) const;
+    };
+    std::set<std::wstring, PathLess> paths_;
+    std::set<FileId> ids_;
+    std::vector<std::optional<Error>> errors_;
+};
+
 struct RunOptions {
     int threads = 1;                          // SDK 內部執行緒數
     std::stop_token stop;                     // 取消
     std::function<void(double)> progress;     // 0.0～1.0；在工作執行緒上呼叫
     std::shared_ptr<const SourceSet> sources; // 同一批次的來源檔；輸出不得指到其中任何一個
+    const OutputPlan* outputs = nullptr;      // 派工期間保留本批次指定的目的地
 };
 
 // encode 時把 WAV／AIFF 內的中繼資料轉成 APEv2 標籤的結果（規格 5.5.5）

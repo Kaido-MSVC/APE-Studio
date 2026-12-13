@@ -1242,3 +1242,21 @@ msgstr "タグの保存が終わるまでお待ちください。"
 
 msgid "{0} seek table entries for {1} frames: {2}"
 msgstr "シークテーブルの項目は {0} 個、フレームは {1} 個です：{2}"
+
+msgid "Multiple jobs target the same output path; none of them wrote to it"
+msgstr "複数の処理が同じ出力先を指定したため、どの処理も書き込みませんでした"
+
+msgid "Tag recovery failed; inspect the retained staging data"
+msgstr "タグの復元に失敗しました。保持された一時データを確認してください"
+
+msgid "The source changed during tag editing; the replacement was not committed"
+msgstr "タグの編集中に元のファイルが変更されたため、置き換えを中止しました"
+
+msgid "Tags cannot be edited transactionally on files with multiple hard links"
+msgstr "複数のハードリンクがあるファイルのタグを安全に書き換えることはできません"
+
+msgid "The tag was saved, but the original backup could not be removed"
+msgstr "タグは保存されましたが、元のバックアップを削除できませんでした"
+
+msgid "The temporary data could not be removed"
+msgstr "一時データを削除できませんでした"

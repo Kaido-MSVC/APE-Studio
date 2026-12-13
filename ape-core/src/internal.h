@@ -11,6 +11,8 @@
 
 namespace ape::detail {
 
+std::filesystem::path make_staging_directory(const std::filesystem::path& destination, std::error_code& error);
+
 // 依內容判斷圖片格式，回傳含點的副檔名（".jpg"、".png"…）；不支援時回傳空字串
 std::string detect_image_extension(std::span<const unsigned char> data);
 
@@ -33,5 +35,14 @@ std::optional<ApeHeaderFacts> read_ape_header(const std::filesystem::path& file)
 
 // 寫入 APE 標籤，不檢查副檔名（encode 寫入暫存檔時使用）
 std::expected<TagWriteResult, Error> write_tags_unchecked(const std::filesystem::path& file, const TagEdit& edit);
+
+// 僅供內部交易流程及回歸測試使用。檔案替換函式回傳 Win32 錯誤碼，0 表示成功。
+struct TagTransactionOps {
+    decltype(&write_tags_unchecked) edit_staged = write_tags_unchecked;
+    unsigned long (*replace)(const std::filesystem::path&, const std::filesystem::path&,
+                             const std::filesystem::path&);
+};
+std::expected<TagWriteResult, Error> write_tags_transaction(const std::filesystem::path& file, const TagEdit& edit,
+                                                          const TagTransactionOps& ops);
 
 } // namespace ape::detail

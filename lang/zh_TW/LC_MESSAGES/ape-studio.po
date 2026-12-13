@@ -1242,3 +1242,21 @@ msgstr "請等標籤儲存完成。"
 
 msgid "{0} seek table entries for {1} frames: {2}"
 msgstr "seek table 只有 {0} 個項目，音框有 {1} 個：{2}"
+
+msgid "Multiple jobs target the same output path; none of them wrote to it"
+msgstr "多個工作指定相同輸出路徑，這些工作都未寫入該路徑"
+
+msgid "Tag recovery failed; inspect the retained staging data"
+msgstr "標籤儲存後回復失敗，請檢查保留的暫存資料"
+
+msgid "The source changed during tag editing; the replacement was not committed"
+msgstr "編輯標籤時來源檔已變更，未提交替換"
+
+msgid "Tags cannot be edited transactionally on files with multiple hard links"
+msgstr "有多個硬連結的檔案無法安全提交標籤編輯"
+
+msgid "The tag was saved, but the original backup could not be removed"
+msgstr "標籤已儲存，但無法移除原始備份"
+
+msgid "The temporary data could not be removed"
+msgstr "無法移除暫存資料"

@@ -111,6 +111,6 @@ ImportedTags read_import_tags(const std::filesystem::path& audio);
 // 把資料寫成檔案（暫存檔＋改名，沿用覆寫政策）。output 指到 sources 中的任何一個檔案時一律拒絕
 // （errc::output_is_source），用於封面與 CUE 匯出，避免覆寫來源的 APE／APL。
 OpResult write_file(const std::filesystem::path& output, const std::vector<unsigned char>& bytes,
-                    OverwritePolicy policy, const SourceSet* sources = nullptr);
+                    OverwritePolicy policy, const SourceSet* sources = nullptr, const OutputPlan* outputs = nullptr);
 
 } // namespace ape

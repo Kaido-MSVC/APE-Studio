@@ -100,7 +100,8 @@ ape-studio-cli tag <動作> [選項] <APE 或 APL 檔...>
 - 標籤直接寫入原檔，音訊資料不變。寫入前會檢查唯讀屬性（`file_read_only`）與檔案是否被其他程式開啟（`file_in_use`）。
 - 存檔後欄位順序依 SDK 規則排列（Monkey's Audio SDK 存檔時依欄位大小重新排序），與官方 MAC.exe 相同；GUI 標籤頁的顯示順序不受影響。
 - 只有 3.98 以後的 APE 檔可以寫入標籤：APL 依規格只能讀取（`apl_read_only`）；3.98 以前的 APE 沒有描述區塊，無法確認音訊資料的結尾位置，交給 SDK 寫入可能截到音訊，因此一律拒絕（`tag_legacy_format`）。兩者都可以 `show` 與匯出。
-- `export-cover`、`export-cue` 的輸出不得指到來源的 APE／APL（含別名），否則回報 `output_is_source`。
+- `export-cover`、`export-cue` 的輸出不得指到同一批次來源的 APE／APL 或其映像檔（含別名），否則回報 `output_is_source`。匯出與轉檔都在執行前檢查批次目的地。多個工作指定同一目的地時，涉及的工作會回報 `output_conflict`；原有的覆寫、略過及編號改名政策仍適用於各自獨立的目的地，編號不會占用同一批次其他工作的目標。
+- 儲存標籤時會先在同磁碟區建立暫存副本，驗證並完成寫入後才取代來源。多個硬連結共用的檔案會回報 `tag_multiple_links`，以保留連結關係。若回復失敗，`tag_recovery_failed` 會指出保留的備份或暫存位置。若標籤已儲存但無法清除備份，會回報 `tag_backup_retained`。
 - **預設移除 ID3v1**：原檔有 ID3v1 時，其欄位會併入 APEv2，ID3v1 本身被移除，輸出會明確提示（JSON 的 `id3v1_removed` 為 `true`）。加 `--keep-id3v1` 則原樣保留在檔尾。
 - 標籤結構損毀時，`show` 回報 `corrupt`；`set` 拒絕寫入（`corrupt_tag`），可先用 `clear` 清除。標籤宣告的大小超出檔案或與音訊資料重疊時，所有寫入、decode、convert 都拒絕處理（`tag_overlaps_audio`），verify 判定為損毀。**標籤損毀時拒絕處理，救援模式列入後續版本。** 原因與 SDK 問題見 [`sdk-issues.md`](sdk-issues.md)。
 - `convert` 會原樣保留 APE 標籤與 ID3v1；`decode` 不把 APE 標籤寫入輸出檔；`encode` 的標籤見下一節。

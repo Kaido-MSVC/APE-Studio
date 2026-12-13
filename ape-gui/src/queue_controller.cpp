@@ -407,26 +407,38 @@ void QueueController::start()
         const auto& o = run->options;
         // 派工前（在背景執行緒）收集整批來源檔的實際身分：輸出指到任何一個來源時一律拒絕
         auto sources = std::make_shared<ape::SourceSet>();
+        std::vector<fs::path> outputs(inputs.size());
+        std::vector<std::optional<ape::Error>> setup_errors(inputs.size());
         if (o.mode != 3) {
-            for (const auto& [input, root] : inputs)
+            for (std::size_t j = 0; j < inputs.size() && !run->stop.stop_requested(); ++j) {
+                const auto& [input, root] = inputs[j];
                 sources->add(input);
+                if (auto output = output_for(input, root, o))
+                    outputs[j] = std::move(*output);
+                else
+                    setup_errors[j] = std::move(output.error());
+            }
         }
+        const ape::OutputPlan output_plan(outputs, sources.get());
         ape::run_batch(inputs.size(), o.jobs, run->stop.get_token(), [&](std::size_t j) {
             run->state[j].store(1);
             ape::RunOptions options{o.threads, run->stop.get_token(),
-                                    [&run, j](double f) { run->progress[j].store(static_cast<float>(f)); }, sources};
-            const auto& [input, root] = inputs[j];
+                                    [&run, j](double f) { run->progress[j].store(static_cast<float>(f)); }, sources, &output_plan};
+            const auto& input = inputs[j].first;
+            const auto& output = outputs[j];
             ape::OpResult result;
             if (o.mode == 3) {
                 result = ape::verify_file(input, o.verify, options);
-            } else if (auto output = output_for(input, root, o); !output) {
-                result = {ape::Status::failed, {}, output.error(), {}};
+            } else if (setup_errors[j]) {
+                result = {ape::Status::failed, {}, setup_errors[j], {}};
+            } else if (const auto& error = output_plan.error(j)) {
+                result = {ape::Status::failed, output, error, {}};
             } else if (o.mode == 0) {
-                result = ape::encode_file(input, *output, o.level, o.policy, options, o.tag_import);
+                result = ape::encode_file(input, output, o.level, o.policy, options, o.tag_import);
             } else if (o.mode == 1) {
-                result = ape::decode_file(input, *output, o.policy, options);
+                result = ape::decode_file(input, output, o.policy, options);
             } else {
-                result = ape::convert_file(input, *output, o.level, o.policy, options);
+                result = ape::convert_file(input, output, o.level, o.policy, options);
             }
             run->results[j] = std::move(result);
             run->state[j].store(2);

@@ -20,6 +20,7 @@
 #include <format>
 #include <fstream>
 #include <memory>
+#include <map>
 #include <thread>
 #include <utility>
 
@@ -82,6 +83,12 @@ constexpr std::array kErrors{
     ErrorEntry{errc::apl_read_only, "apl_read_only", N_("APL link files are read-only; tags cannot be written")},
     ErrorEntry{errc::tag_legacy_format, "tag_legacy_format", N_("Tags cannot be written to this APE file: it is older than 3.98 and the end of the audio data cannot be determined")},
     ErrorEntry{errc::invalid_seek_table, "invalid_seek_table", N_("The seek table is shorter than the number of frames; the file is damaged")},
+    ErrorEntry{errc::output_conflict, "output_conflict", N_("Multiple jobs target the same output path; none of them wrote to it")},
+    ErrorEntry{errc::tag_recovery, "tag_recovery_failed", N_("Tag recovery failed; inspect the retained staging data")},
+    ErrorEntry{errc::tag_changed, "tag_source_changed", N_("The source changed during tag editing; the replacement was not committed")},
+    ErrorEntry{errc::tag_multiple_links, "tag_multiple_links", N_("Tags cannot be edited transactionally on files with multiple hard links")},
+    ErrorEntry{errc::tag_backup_retained, "tag_backup_retained", N_("The tag was saved, but the original backup could not be removed")},
+    ErrorEntry{errc::temporary_cleanup, "temporary_cleanup_failed", N_("The temporary data could not be removed")},
 };
 
 struct Level {
@@ -134,27 +141,45 @@ int clamp_threads(int threads)
     return std::clamp(threads, 1, 32);  // SDK 的 GetNumberThreads 上限為 32
 }
 
-// 在輸出資料夾建立唯一的暫存檔名；成功後才改名為正式檔名，失敗或取消時刪除。
-fs::path temp_path_for(const fs::path& final_path)
-{
-    static std::atomic<unsigned> counter{0};
-    const auto name = std::format(L".{}.apestudio-{}-{}.tmp", final_path.filename().native(),
-                                  GetCurrentProcessId(), counter.fetch_add(1));
-    return final_path.parent_path() / name;
-}
+struct StagedOutput {
+    fs::path directory;
+    fs::path file;
 
-void remove_quietly(const fs::path& path)
-{
-    std::error_code ignored;
-    fs::remove(path, ignored);
-}
+    ~StagedOutput() { if (!directory.empty()) cleanup(); }
+
+    std::error_code cleanup() noexcept
+    {
+        std::error_code error;
+        fs::remove(file, error);
+        if (!error)
+            fs::remove(directory, error);
+        return error;
+    }
+
+    OpResult finish(OpResult result, const fs::path& output)
+    {
+        const auto error = cleanup();
+        const auto retained = std::exchange(directory, {});
+        if (error) {
+            auto detail = path_to_utf8(retained) + " (" + std::to_string(error.value()) + ")";
+            if (result.error)
+                detail += "\n" + result.error->message;
+            return failure(errc::temporary_cleanup, output, std::move(detail));
+        }
+        return result;
+    }
+};
 
 // 輸出路徑已存在且是來源檔（同一個輸入，或同一批次的其他來源）時回傳錯誤
 std::optional<OpResult> check_not_source(const fs::path& input, const fs::path& output, const SourceSet* sources)
 {
     const auto out_id = file_id(output);
-    if (!out_id)
+    if (!out_id) {
+        std::error_code error;
+        if (fs::exists(output, error) || error)
+            return failure(errc::commit_output, output, path_to_utf8(output));
         return std::nullopt;
+    }
     if (!input.empty() && file_id(input) == out_id)
         return failure(errc::output_same_as_input, output);
     if (sources && sources->contains(*out_id))
@@ -208,20 +233,17 @@ fs::path numbered_name(const fs::path& path, int n)
 
 // 把暫存檔改名為正式輸出檔
 OpResult commit(const fs::path& temp, const fs::path& final_path, OverwritePolicy policy, const fs::path& input,
-                const SourceSet* sources)
+                const SourceSet* sources, const OutputPlan* outputs)
 {
     OpResult result;
     result.output = final_path;
 
     if (policy == OverwritePolicy::overwrite) {
         // 取代前再確認一次（處理期間目的地可能已變成指向來源的連結）
-        if (auto source = check_not_source(input, final_path, sources)) {
-            remove_quietly(temp);
+        if (auto source = check_not_source(input, final_path, sources))
             return *std::move(source);
-        }
         if (MoveFileExW(temp.c_str(), final_path.c_str(), MOVEFILE_REPLACE_EXISTING))
             return result;
-        remove_quietly(temp);
         return failure(errc::commit_output, final_path, trf("Win32 error {}", GetLastError()));
     }
 
@@ -229,20 +251,19 @@ OpResult commit(const fs::path& temp, const fs::path& final_path, OverwritePolic
     // 可避免兩個平行工作寫到同一檔名時互相覆蓋。
     for (int n = 0; n < 10000; ++n) {
         const fs::path candidate = n == 0 ? final_path : numbered_name(final_path, n);
+        if (n != 0 && outputs && outputs->reserved(candidate))
+            continue;
         if (MoveFileExW(temp.c_str(), candidate.c_str(), 0)) {
             result.output = candidate;
             return result;
         }
         const DWORD error = GetLastError();
-        if (error != ERROR_ALREADY_EXISTS && error != ERROR_FILE_EXISTS) {
-            remove_quietly(temp);
+        if (error != ERROR_ALREADY_EXISTS && error != ERROR_FILE_EXISTS)
             return failure(errc::commit_output, final_path, trf("Win32 error {}", error));
-        }
         if (policy != OverwritePolicy::rename)
             break;
     }
 
-    remove_quietly(temp);
     if (policy == OverwritePolicy::skip) {
         result.status = Status::skipped;
         result.error = make_error(errc::output_exists, path_to_utf8(final_path));
@@ -259,29 +280,33 @@ OpResult write_with_temp(const fs::path& input, const fs::path& output, Overwrit
     if (auto early = precheck(input, output, policy, options))
         return *std::move(early);
 
-    const fs::path temp = temp_path_for(output);
+    std::error_code staging_error;
+    const auto directory = detail::make_staging_directory(output, staging_error);
+    if (staging_error)
+        return failure(errc::output_directory, output, path_to_utf8(output.parent_path()));
+    StagedOutput temp{directory, directory / L"output.ape"};
     ProgressBridge bridge(options);
-    int code = run_sdk(temp, bridge.info());
+    int code = run_sdk(temp.file, bridge.info());
     if (code == APE_ERROR_SUCCESS) {
         if (options.stop.stop_requested()) {
             code = APE_ERROR_USER_STOPPED_PROCESSING;
-        } else if (auto error = post(temp)) {
-            remove_quietly(temp);
-            return OpResult{Status::failed, output, *std::move(error), {}};
+        } else if (auto error = post(temp.file)) {
+            return temp.finish(OpResult{Status::failed, output, *std::move(error), {}}, output);
         }
     }
+    if (code == APE_ERROR_SUCCESS && options.stop.stop_requested())
+        code = APE_ERROR_USER_STOPPED_PROCESSING;
     if (code != APE_ERROR_SUCCESS) {
-        remove_quietly(temp);
         if (code == APE_ERROR_SKIPPED) {
             OpResult skipped;
             skipped.status = Status::skipped;
             skipped.output = output;
             skipped.error = make_error(code);
-            return skipped;
+            return temp.finish(std::move(skipped), output);
         }
-        return failure(code, output);
+        return temp.finish(failure(code, output), output);
     }
-    return commit(temp, output, policy, input, options.sources.get());
+    return temp.finish(commit(temp.file, output, policy, input, options.sources.get(), options.outputs), output);
 }
 
 template <typename Fn>
@@ -573,6 +598,91 @@ bool SourceSet::contains(const fs::path& path) const
 {
     const auto id = file_id(path);
     return id && ids_.contains(*id);
+}
+
+namespace {
+
+std::optional<std::wstring> output_key(const fs::path& path)
+{
+    std::error_code error;
+    const auto absolute = fs::absolute(path, error);
+    if (error)
+        return std::nullopt;
+    auto key = fs::weakly_canonical(absolute, error).make_preferred().native();
+    if (error || key.empty())
+        return std::nullopt;
+    if (key.starts_with(L"\\\\?\\UNC\\"))
+        key.replace(0, 8, L"\\\\");
+    else if (key.starts_with(L"\\\\?\\") && key.size() > 5 && key[5] == L':')
+        key.erase(0, 4);
+    // 一般 Win32 路徑會忽略檔名結尾的空格與點；保守地合併這類目標。
+    if (const auto end = key.find_last_not_of(L" ."); end != std::wstring::npos)
+        key.resize(end + 1);
+    return key;
+}
+
+} // namespace
+
+bool OutputPlan::PathLess::operator()(const std::wstring& left, const std::wstring& right) const
+{
+    return CompareStringOrdinal(left.c_str(), -1, right.c_str(), -1, TRUE) == CSTR_LESS_THAN;
+}
+
+OutputPlan::OutputPlan(std::span<const fs::path> outputs, const SourceSet* sources) : errors_(outputs.size())
+{
+    std::map<std::wstring, std::size_t, PathLess> first_paths;
+    std::map<FileId, std::size_t> first_ids;
+    for (std::size_t i = 0; i < outputs.size(); ++i) {
+        const auto& path = outputs[i];
+        if (path.empty())
+            continue;
+        const auto key = output_key(path);
+        if (!key) {
+            errors_[i] = make_error(errc::output_directory, path_to_utf8(path));
+            continue;
+        }
+        auto set_conflict = [&](std::size_t index) {
+            const auto& destination = outputs[index];
+            const int code = sources && sources->contains(destination) ? errc::output_is_source : errc::output_conflict;
+            errors_[index] = make_error(code, path_to_utf8(destination));
+        };
+        const auto [first_path, new_path] = first_paths.try_emplace(*key, i);
+        if (!new_path) {
+            set_conflict(first_path->second);
+            set_conflict(i);
+        }
+        paths_.insert(*key);
+        if (const auto id = file_id(path)) {
+            const auto [first_id, new_id] = first_ids.try_emplace(*id, i);
+            if (!new_id) {
+                set_conflict(first_id->second);
+                set_conflict(i);
+            }
+            ids_.insert(*id);
+        }
+    }
+}
+
+bool OutputPlan::reserved(const fs::path& path) const
+{
+    const auto key = output_key(path);
+    const auto id = file_id(path);
+    return !key || paths_.contains(*key) || (id && ids_.contains(*id));
+}
+
+fs::path detail::make_staging_directory(const fs::path& destination, std::error_code& error)
+{
+    static std::atomic<std::uint64_t> counter{0};
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        const auto directory = destination.parent_path() /
+            std::format(L".apestudio-{}-{}.tmp", GetCurrentProcessId(), counter.fetch_add(1));
+        if (fs::create_directory(directory, error))
+            return directory;
+        if (error && error != std::errc::file_exists)
+            return {};
+    }
+    error = std::make_error_code(std::errc::file_exists);
+    return {};
 }
 
 // ---------------------------------------------------------------------------
@@ -933,7 +1043,7 @@ std::optional<Error> check_sdk_input(const fs::path& file)
 }
 
 OpResult write_file(const fs::path& output, const std::vector<unsigned char>& bytes, OverwritePolicy policy,
-                    const SourceSet* sources)
+                    const SourceSet* sources, const OutputPlan* outputs)
 {
     std::error_code ec;
     if (fs::exists(output, ec)) {
@@ -953,17 +1063,18 @@ OpResult write_file(const fs::path& output, const std::vector<unsigned char>& by
             return failure(errc::output_directory, output, path_to_utf8(parent));
     }
 
-    const fs::path temp = temp_path_for(output);
+    const auto directory = detail::make_staging_directory(output, ec);
+    if (ec)
+        return failure(errc::output_directory, output, path_to_utf8(parent));
+    StagedOutput temp{directory, directory / L"output"};
     {
-        std::ofstream out(temp, std::ios::binary);
+        std::ofstream out(temp.file, std::ios::binary);
         out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-        if (!out) {
-            out.close();
-            remove_quietly(temp);
-            return failure(APE_ERROR_IO_WRITE, output);
-        }
+        out.close();
+        if (!out)
+            return temp.finish(failure(APE_ERROR_IO_WRITE, output), output);
     }
-    return commit(temp, output, policy, {}, sources);
+    return temp.finish(commit(temp.file, output, policy, {}, sources, outputs), output);
 }
 
 int logical_processor_count()
