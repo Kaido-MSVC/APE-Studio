@@ -3,7 +3,7 @@
 **PASS／GO（本機 P1 開發）**。六項必要能力、Release、P0 資料保全、13 項解碼雜湊、靜態分析與 ASan 均達到本階段條件。
 
 - 開發基準為 `8cf6b3e`，開始時 Git 工作目錄乾淨。P0 判定為 PASS／GO。 [P0 驗收紀錄](p0-data-preservation-verification.md)
-- 實作提交可用 `git log -1 --format=%H -- ape-core/src/core.cpp` 查得。
+- 通過驗收的 P1 實作提交為 `c46381a108e0e9da032fcff7acf90109d5e0b511`。
 - 2026-12-14 於 Windows 11 x64 組建 26200、NTFS 環境驗收，使用 MSVC 工具集 14.52、C++23、CMake 4.5.1、Ninja 1.13.2、Slint 1.19.1 和 Monkey’s Audio SDK 13.61。建置沿用本機 Release 與 ASan 快取。
 
 ## 功能、API 與證據
