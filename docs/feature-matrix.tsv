@@ -1,4 +1,4 @@
-編號	領域	功能	分類	納入 SDK 涵蓋率	已實作	驗收證據	專案位置（基準或 P0）	SDK／文件依據	測試證據索引	限制與差異
+編號	領域	功能	分類	納入 SDK 涵蓋率	已實作	驗收證據	專案位置（基準、P0 或 P1）	SDK／文件依據	測試證據索引	限制與差異
 A01	編解碼	整檔 APE 編碼	COMPLETE	是	是	充足	兩端經 ape-core/src/core.cpp:417	MACLib.h:603 CompressFileW2；Compress/Sample 1	I:55–129；G encode	WAV 等代表輸入通過，同版四件 APE 全檔一致。
 A02	編解碼	五種壓縮等級與 Normal 預設	COMPLETE	是	是	充足	ape-core/src/core.cpp:312；ape-cli/src/main.cpp:184；ape-gui/ui/page_queue.slint:88	MACLib.h:71 五個 APE_COMPRESSION_LEVEL	I:55–69	五級各至少一筆 PCM 往返。
 A03	編解碼	整檔解碼與原容器還原	COMPLETE	是	是	充足	ape-core/src/core.cpp:358、462；ape-cli/src/main.cpp:392；ape-gui/src/queue_controller.cpp:92	MACLib.h:605 DecompressFileW2；MACLib.cpp:741；Decompress/Sample 1	I:55–129；H13；G decode	適用已驗證容器，廠商編碼器版本另列。
@@ -8,25 +8,25 @@ A06	編解碼	完整解碼驗證及損毀結果	COMPLETE	是	是	充足	ape-core
 A07	編解碼	資訊與編碼器／格式版本	COMPLETE	是	是	充足	ape-core/src/core.cpp:367；ape-cli/src/main.cpp:448、478；ape-gui/src/info_controller.cpp:94	MACLib.h:259 IAPEInfo::GetInfo；Analyze/Sample 1	I:102–129、248；D 版本位元組；G 共用解碼	格式版本與寫檔軟體版本分欄。GUI 目視細節另列。
 A08	編解碼	SDK 執行緒及多工設定	COMPLETE	是	是	充足	ape-core/src/core.cpp:132、974；ape-cli/src/main.cpp:636；ape-gui/src/main.cpp:325	MACLib.h:406、549、603–607	I:13–18；G settings／批次	每檔 1–32；工作數依邏輯處理器節制。
 A09	編解碼	已驗收的 13.50／13.61 交叉相容	COMPLETE	是	是	充足	tests/run-tests.ps1:154；ape-core/src/core.cpp:417、462	MACLib.h:603、605、607；SDK Console	I:107–129；H13；D	四種樣本雙向還原；SDK 13.61 自編 Console 同版基準。
-A10	編解碼	舊版 APE 代表音訊及快速回退	UNVERIFIED	是	是	有限	ape-core/src/core.cpp:401、487、799；third_party/CMakeLists.txt	All.h:167；APEHeader.cpp:164、435；APEDecompress.cpp:62	S：3.97 可辨識及唯讀；I：APL full	缺真實 3.98 與更舊編碼器的 PCM 參考，也缺舊版 quick 回退獨立驗收。
-A11	編解碼	標準輸入及未知長度 WAV	MISSING	是	否	無	ape-core/src/core.cpp:166、417；CLI 一般檔案入口	MACLib.h:603 最後參數；WAVInputSource.cpp:15、248；WinFileIO.cpp:48	I 無 pipe 案例	先評估 CLI stdin 到具名 APE，限制輸入與資源範圍。
+A10	編解碼	舊版 APE 代表音訊及快速回退	COMPLETE	是	是	充足	ape-core/src/core.cpp:392、550	MACLib.h:574 CreateIAPEDecompress、607 VerifyFileW2；APEHeader.cpp	P1：3.97／3.99 全長 PCM、音訊參數與驗證模式	3.97 quick 回退 full，3.99 可 quick。尚無 3.98 專屬正樣本。
+A11	編解碼	標準輸入及未知長度 WAV	MISSING	是	否	無	ape-core/src/core.cpp:166、417；CLI 一般檔案入口	MACLib.h:603 最後參數；WAVInputSource.cpp:15、248；WinFileIO.cpp:48	I 無 pipe 案例	P1 選用項目，延後。採用前需界定 CLI stdin 到具名 APE 的輸入與資源範圍。
 A12	編解碼	串流編碼／供自訂 PCM 或 I/O	MISSING	是	否	無	ape-core/src/core.cpp:417 只接路徑	MACLib.h:416、477、571–578；Compress/Sample 1／2	I 僅檔案	能力納入分母，應用程式沒有對外串流 API 需求，延後。
 A13	編解碼	區段 seek／指定範圍 PCM 擷取	MISSING	是	否	無	ape-core/src/core.cpp:462 只提供整檔或 APL 間接區段	MACLib.h:388、397、576；Decompress/Sample 2	I 驗收既有 APL 區段，沒有任意 seek 入口	直接區段 API 與 APL 間接區段分開計數，延後。
 A14	編解碼	以管線輸出解碼音訊／可定位性	MISSING	是	否	無	ape-core/src/core.cpp:256、462 以具名暫存輸出	WinFileIO.cpp:223；MACLib.cpp:741；官方 Console	I 沒有二進位 stdout 案例	需要按容器、操作及 Win32 handle 驗證，尤其不可假設 encode 非定位輸出也支援。
 A15	容器	WAV／WAVE 與整數 PCM	COMPLETE	是	是	充足	ape-core/src/core.cpp:417、462；CLI :336；GUI queue_controller.cpp:22	WAVInputSource.cpp:228；APECompressCreate.cpp:32–63	I:55–85、107–112；H13	8／16／24／32-bit 整數，取樣率／聲道路徑另列。
 A16	容器	32-bit 浮點 PCM	COMPLETE	是	是	充足	ape-core/src/core.cpp:395、417、462	All.h:177；APECompressCreate.cpp:50–63；MACLib.h:87	I:86–89、113–118；G float；H13	WAV 浮點位元精確，其他容器變體另驗。
 A17	容器	AIFF PCM	COMPLETE	是	是	充足	ape-core/src/core.cpp:358、417、462	WAVInputSource.cpp:756；MACLib.h:83	I:90–93、106；H13	已驗收 16-bit AIFF，未外推到所有 AIFF-C 子型。
-A18	容器	AIFF-C 變體	UNVERIFIED	是	是	有限	ape-cli/src/main.cpp:336；ape-gui/src/queue_controller.cpp:22；core.cpp:358	WAVInputSource.cpp:756–904 的 COMM／壓縮型態分支	I 測 AIFF，無獨立 AIFC 樣本	應用會嘗試 SDK 可讀的變體，還原副檔名走 AIFF 類別。
+A18	容器	AIFF-C 變體	COMPLETE	是	是	充足	ape-core/src/core.cpp:383、470；GUI／CLI 既有格式入口	MACLib.h:603 CompressFileW2、605 DecompressFileW2；WAVInputSource.cpp 的 AIFF COMM 分支	P1：NONE 16-bit PCM 與 ANNO 全檔一致；ulaw 拒絕	還原原始 AIFF-C 內容，副檔名走 AIFF 類別。
 A19	容器	W64	COMPLETE	是	是	充足	ape-core/src/core.cpp:358、417、462	WAVInputSource.cpp:1024；MACLib.h:84	I:94–97、104、119 起；H13	小檔及跨版已驗收，超 4 GiB 另列。
 A20	容器	RF64	COMPLETE	是	是	充足	ape-core/src/core.cpp:358、417、462；CLI :392	WAVInputSource.cpp:355、486；MACLib.h:157、613	I:98–105、123 起；H13	以 .wav 還原 RF64 內容，超 4 GiB 另列。
-A21	容器	SND／AU 線性 PCM 等受支援子型	UNVERIFIED	是	是	無	ape-core/src/core.cpp:362、417；CLI :336；GUI queue_controller.cpp:22	WAVInputSource.cpp:1266、1314–1408	I 及 docs/cli.md:24 格式表無實測	已有入口；.au 解碼依類別命名 .snd。
-A22	容器	CAF 受支援 PCM 子型	UNVERIFIED	是	是	無	ape-core/src/core.cpp:363、417；CLI :336；GUI queue_controller.cpp:22	WAVInputSource.cpp:1546–1650	I 及 docs/cli.md:24 格式表無實測	已有入口；應驗明 CAF 可接受的 LPCM 變體，避免宣稱 AAC 等。
+A21	容器	SND／AU 線性 PCM 等受支援子型	COMPLETE	是	是	充足	ape-core/src/core.cpp:387、470；GUI／CLI 既有格式入口	MACLib.h:603、605；WAVInputSource.cpp 的 CSNDInputSource	P1：.snd／.au 16-bit 大端序 PCM 全檔一致；μ-law 拒絕	解碼依容器類別命名 .snd。
+A22	容器	CAF 受支援 PCM 子型	COMPLETE	是	是	充足	ape-core/src/core.cpp:388、470；WAVInputSource.cpp:1667	MACLib.h:603、605；Apple CAF Audio Data Chunk 規格	P1：lpcm 16-bit，已知大小與 EOF；編輯計數、PCM、尾端區塊；AAC 拒絕	以 CAF 原始檔全檔比對及 PCM 樣本數驗證。舊 APE 封裝仍可還原原 CAF。
 A23	容器	取樣率與聲道代表值	COMPLETE	是	是	充足	ape-core/src/core.cpp:367、417	MACLib.h:222；APECompressCreate.cpp:32–63；All.h:417–418	I:70–105；G 5.1	已驗代表單聲道、立體聲、5.1 與 96 kHz。
 A24	容器	取樣率與 7／8 至 32 聲道邊界	UNVERIFIED	是	是	有限	ape-core/src/core.cpp:367、417；tests/tools/wavtool.cpp	All.h:417–418；APECompressCreate.cpp:32–63；官方 13.44 版史	I 同 A23，無高聲道／取樣率邊界	1–32 是 SDK 編碼檢查值，不能視為所有容器與組合已驗。
 A25	容器	跨 2／4 GiB 的 APE、W64、RF64	UNVERIFIED	是	是	有限	ape-core/src/core.cpp:367、417、462、799	MACLib.h:157、191；WAVInputSource.cpp:355、486；All.h:400	I 小型 W64／RF64、EAC；缺大檔 oracle	容器、壓縮後檔大小、標頭尾部上限分看，沒有統一「無上限」承諾。
 A26	容器	無重取樣與原始非音訊區塊還原	COMPLETE	否	是	充足	ape-core/src/core.cpp:417、462；tag_import.cpp:150	MACLib.h:191；CompressFileW2、DecompressFileW2	I:70–129、EAC；H13	屬整檔流程的資料一致性驗收，SDK 分母由 A01/A03 計入。
 T01	標籤	APEv2 文字、自訂欄位、多值及刪清	COMPLETE	是	是	充足	ape-core/src/tag.cpp:344、373、430；CLI :1015；GUI tag_controller.cpp:228	APETag.h IAPETag、IAPETagField；APETag.cpp:189	I:149–186；S gui_logic_tests	CLI 的清除全部已驗，GUI 文字操作與保留未編輯值有邏輯測試。
-T02	標籤	APEv1 文字／ANSI 正樣本	UNVERIFIED	是	是	有限	ape-core/src/tag.cpp:289、373	APETag.cpp:253 Analyze；APETag.h	I 驗 ID3v1 及 APEv2，未找到獨立 APEv1 驗收	存檔維持產出 APEv2 的產品規則。
+T02	標籤	APEv1 文字／ANSI 正樣本	COMPLETE	是	是	充足	ape-core/src/tag.cpp:373、585；P0 標籤交易	MACLib.h:571–572；IAPETag::SetFieldBinary、Save	P1：真實 APEv1、CP950 文字及唯讀旗標遷移、音訊雜湊	保留 APEv2 儲存規則。早於 3.98 的 APE 音訊只能讀取標籤。
 T03	標籤	ID3v1 讀取、併入與可保留	COMPLETE	是	是	充足	ape-core/src/tag.cpp:373、550；CLI keep-id3v1；GUI tag_controller.cpp:251	APETag.cpp:253；MACLib.h:571	I:178–186；G 首選標籤流程	只承諾讀取與舊資料可保留，產品不新增 ID3v1 寫入模式。
 T04	標籤	APEv2 二進位封面讀寫與匯出	COMPLETE	是	是	充足	ape-core/src/tag.cpp:561、579、603；CLI :1015；GUI tag_controller.cpp:99–155	APETag.h 二進位欄位；前封面非獨立 codec	I:164–177；S gui_logic_tests	正反封面與官方工具交叉讀取；GUI 原生對話方塊另驗。
 T05	標籤	Cuesheet 欄位輸入、匯出與文字編碼	EXTRA	否	是	充足	ape-core/src/tag.cpp:629、646；CLI :1015；GUI tag_controller.cpp:165–223	APETag.h 一般文字欄位；無 MACLib CUE 語法 API	I:170–177；S；M §2	CLI 驗 UTF-8、UTF-16 LE、Big5／ACP 與匯出；GUI 的實際點選另驗。
@@ -39,7 +39,7 @@ T11	標籤	解碼將 APE 標籤轉寫到音訊容器	OUT OF SCOPE	否	否	不適
 L01	APL	合法 APL 的資訊、解碼、驗證與讀標籤	COMPLETE	是	是	充足	ape-core/src/core.cpp:367、462、487、701；tag.cpp:373；GUI 佇列	MACLib.cpp:129；APELink.cpp；MACLib.h:574	I:188–195；S 正常 APL 與 tag show	合法相對路徑及段長；quick 會回退到 full。
 L02	APL	路徑、seek table 與標籤寫入防線	COMPLETE	否	是	充足	ape-core/src/core.cpp:701、799、905、919；tag.cpp:229、359	APELink.cpp；APEHeader.cpp；APETag.cpp	I；S；AS	APL 影像路徑限嚴格 BMP UTF-8 與長度；拒絕 APL／舊格式寫入。
 L03	APL	CUE 解析、產生 APL、掛載或編輯映像軌道	OUT OF SCOPE	否	否	不適用	規格 §5.5.1 預留 0.2.0；現有 Cuesheet 入口只存文字	Source/MAC/APLHelper.cpp:24 起為官方 MFC 程式；MACLib 無寫 APL API	M 無此流程	草案有歷史承諾，依本次邊界延後並在未來同步文件。
-L04	APL	APL 片段重新壓縮入口與行為	UNVERIFIED	是	是	有限	ape-core/src/core.cpp:474；CLI :330、686；GUI queue_controller.cpp:24、427	MACLib.cpp:129、741；MACLib.h:606	I/S 有 APL 解碼及拒絕分支，無合法 APL 轉換獨立結果	驗片段、原始映像不變、skip 條件與標籤規則後才承諾。
+L04	APL	APL 片段重新壓縮入口與行為	COMPLETE	是	是	充足	ape-core/src/core.cpp:420、483、511；GUI 轉檔、CLI convert	MACLib.h:606 ConvertFileW2；MACLib.cpp:749、890；APEInfo.cpp:400	P1：WAV／SND／浮點區段、完整 CAF、同級、標籤來源、GUI／CLI 與 P0 保護	部分音軌用 WAV；完整映像沿用原容器。採 APL 原始標籤，映像標籤留在映像。
 U01	操作	平面批次、去重與輸出目錄	COMPLETE	否	是	充足	ape-cli/src/main.cpp:340、392；ape-gui/src/queue_controller.cpp:243、406	MACLib 整檔 API；批次為專案排程	I:140–152；G GUI 批次；M §1	CLI/GUI 檔案篩選有差異，見 U06。
 U02	操作	輸出政策、來源辨識、暫存與清理	COMPLETE	否	是	充足	ape-core/src/core.cpp:153、210、256、539、561	整檔 SDK API；提交由應用 Win32 I/O 處理	I:19–41、140–146；S；AS	覆寫／略過／改名／失敗；硬連結、junction、大小寫。8.3 未驗。
 U03	操作	同批次不同工作輸出碰撞	COMPLETE	否	是	充足	P0 ape-core/src/core.cpp:631；ape-cli/src/main.cpp:636；ape-gui/src/queue_controller.cpp:406	CompareStringOrdinal、檔案身分與 MoveFileExW；應用程式排程	P0：單工／平行 GUI、CLI，同名、相對路徑、硬連結、編號改名與保留既有輸出	派工前拒絕同一目的；來源保護、單筆合法覆寫及不同工作輸出獨立。

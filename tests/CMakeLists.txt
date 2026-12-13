@@ -93,6 +93,13 @@ add_test(NAME p0_data_preservation
             -WorkDir "${CMAKE_BINARY_DIR}/test-work" -GuiEnabled $<BOOL:${APE_STUDIO_BUILD_GUI}>)
 set_tests_properties(p0_data_preservation PROPERTIES TIMEOUT 420 RUN_SERIAL TRUE)
 
+add_test(NAME p1_core_features
+    COMMAND "${APE_STUDIO_PWSH}" -NoProfile -ExecutionPolicy Bypass
+            -File "${CMAKE_CURRENT_SOURCE_DIR}/p1-tests.ps1"
+            -BinDir "${APE_STUDIO_BIN_DIR}" -WorkDir "${CMAKE_BINARY_DIR}/test-work"
+            -GuiEnabled $<BOOL:${APE_STUDIO_BUILD_GUI}>)
+set_tests_properties(p1_core_features PROPERTIES TIMEOUT 240 RUN_SERIAL TRUE)
+
 # 翻譯表完整性：GUI 與 CLI 用到的每個原文都有繁中與日文翻譯
 add_test(NAME translations
     COMMAND "${APE_STUDIO_PWSH}" -NoProfile -ExecutionPolicy Bypass

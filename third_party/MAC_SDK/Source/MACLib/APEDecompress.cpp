@@ -420,6 +420,9 @@ int64 CAPEDecompress::GetInfo(IAPEDecompress::APE_INFO_FIELDS Field, int64 nPara
             {
                 WAVEFORMATEX wfeFormat;
                 GetInfo(APE_INFO_WAVEFORMATEX, APE_POINTER_TO_INT64(&wfeFormat), 0);
+                // APE Studio：區段產生的 WAV 也須標示浮點 PCM。
+                if (GetInfo(APE_INFO_FORMAT_FLAGS) & APE_FORMAT_FLAG_FLOATING_POINT)
+                    wfeFormat.wFormatTag = WAVE_FORMAT_IEEE_FLOAT;
                 WAVE_HEADER WAVHeader; FillWaveHeader(&WAVHeader,
                     (m_nFinishBlock - m_nStartBlock) * GetInfo(APE_INFO_BLOCK_ALIGN),
                     &wfeFormat, 0);

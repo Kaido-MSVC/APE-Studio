@@ -417,13 +417,19 @@ std::expected<FileInfo, Error> read_info(const fs::path& ape_file)
     info.channels = static_cast<int>(get(F::APE_INFO_CHANNELS));
     // APE_DECOMPRESS_* 反映解碼範圍（APL 只涵蓋映像檔的一段），一般 APE 檔與 APE_INFO_* 相同
     info.total_blocks = get(F::APE_DECOMPRESS_TOTAL_BLOCKS);
+    const bool is_apl = get(F::APE_INFO_APL) != 0;
+    const bool ranged_link = is_apl && info.total_blocks < get(F::APE_INFO_TOTAL_BLOCKS);
+    if (ranged_link)
+        info.format_flags &= APE_FORMAT_FLAG_FLOATING_POINT;  // 區段由 SDK 產生 WAV 檔頭
     info.length_ms = get(F::APE_DECOMPRESS_LENGTH_MS);
     info.average_bitrate = get(F::APE_INFO_AVERAGE_BITRATE);
-    info.wav_total_bytes = get(F::APE_INFO_WAV_TOTAL_BYTES);
+    info.wav_total_bytes = ranged_link ? get(F::APE_INFO_WAV_HEADER_BYTES) +
+                                           info.total_blocks * get(F::APE_INFO_BLOCK_ALIGN)
+                                       : get(F::APE_INFO_WAV_TOTAL_BYTES);
     info.ape_total_bytes = get(F::APE_INFO_APE_TOTAL_BYTES);
     info.floating_point = (info.format_flags & APE_FORMAT_FLAG_FLOATING_POINT) != 0;
     // 與 SDK VerifyFileW2 的判斷一致：3.98 以上且非 APL 才能快速驗證
-    info.quick_verify_supported = info.file_version >= 3980 && get(F::APE_INFO_APL) == 0;
+    info.quick_verify_supported = info.file_version >= 3980 && !is_apl;
     info.container = container_extension(info.format_flags).substr(1);
     // RF64 在格式旗標上與 WAV 相同，由保存的原始檔頭判斷（解碼仍輸出 .wav，與 RF64 慣例一致）
     if (info.container == "wav" && get(F::APE_INFO_WAV_HEADER_BYTES) >= 4) {
@@ -479,8 +485,14 @@ std::optional<Error> check_input_safety(const fs::path& input)
     if (auto error = check_sdk_input(input))
         return error;
     std::error_code ec;
-    if (fs::is_regular_file(input, ec))
-        return check_tag_region(input);
+    if (fs::is_regular_file(input, ec)) {
+        if (auto error = check_tag_region(input))
+            return error;
+        if (is_apl_path(input)) {
+            if (const auto image = apl_image_path(input))
+                return check_tag_region(*image);
+        }
+    }
     return std::nullopt;  // 找不到檔案由 precheck 回報
 }
 

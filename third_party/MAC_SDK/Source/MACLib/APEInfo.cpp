@@ -398,11 +398,23 @@ int64 CAPEInfo::GetInfo(IAPEDecompress::APE_INFO_FIELDS Field, int64 nParam1, in
                 int64 nBytesRead = 0;
 
                 // check for a tag
-                m_spIO->Seek(-(static_cast<int64>(m_spAPETag->GetTagBytes()) + static_cast<int64>(m_APEFileInfo.nWAVTerminatingBytes)), SeekFileEnd);
-                m_spIO->Read(pBuffer, m_APEFileInfo.nWAVTerminatingBytes, &nBytesRead);
+                int64 nTagBytes = 0;
+                if (m_spAPETag->GetIOMatches(m_spIO))
+                    nTagBytes = m_spAPETag->GetTagBytes();
+                else
+                {
+                    // APE Studio：完整映像的容器尾端位於映像檔標籤之前。
+                    CAPETag ImageTag(m_spIO, true, true);
+                    nTagBytes = ImageTag.GetTagBytes();
+                }
+                const int nSeekResult = m_spIO->Seek(-(nTagBytes + m_APEFileInfo.nWAVTerminatingBytes), SeekFileEnd);
+                if (nSeekResult == APE_ERROR_SUCCESS)
+                    m_spIO->Read(pBuffer, m_APEFileInfo.nWAVTerminatingBytes, &nBytesRead);
 
                 // restore the file pointer
                 m_spIO->Seek(nOriginalFileLocation, SeekFileBegin);
+                if (nBytesRead != m_APEFileInfo.nWAVTerminatingBytes)
+                    return APE_ERROR_IO_READ;
             }
             nResult = APE_ERROR_SUCCESS;
         }

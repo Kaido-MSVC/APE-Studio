@@ -81,11 +81,11 @@ msgstr "  -t, --threads <数>      ファイルごとの SDK スレッド数（�
 msgid "  clear          Remove all APE tag fields"
 msgstr "  clear          APE タグのフィールドをすべて削除"
 
-msgid "  convert  Recompress APE or change the compression level (keeps tags)"
-msgstr "  convert  APE を再圧縮または圧縮レベルを変更（タグは保持）"
+msgid "  convert  Recompress APE or export an APL track to APE (keeps tags)"
+msgstr "  convert  APE を再圧縮、または APL トラックを APE に書き出す（タグは保持）"
 
-msgid "  decode   Restore APE to the original container format"
-msgstr "  decode   APE を元のコンテナ形式に復元"
+msgid "  decode   Restore APE to its original container or decode an APL track"
+msgstr "  decode   APE を元のコンテナに復元、または APL トラックをデコード"
 
 msgid "  encode   Convert uncompressed audio (WAV, AIFF, W64, SND, CAF) to APE"
 msgstr "  encode   非圧縮オーディオ（WAV、AIFF、W64、SND、CAF）を APE に変換"
@@ -675,8 +675,8 @@ msgstr "高速検証に合格"
 msgid "Reading…"
 msgstr "読み取り中…"
 
-msgid "Recompress APE files at another level; tags are kept"
-msgstr "APE ファイルを別のレベルで再圧縮します。タグは保持されます"
+msgid "Recompress an APE file or export an APL track to APE"
+msgstr "APE ファイルを再圧縮するか、APL トラックを APE に書き出します"
 
 msgid "Remove"
 msgstr "削除"
@@ -699,8 +699,8 @@ msgstr "レンダラー：{}"
 msgid "Rendering"
 msgstr "描画"
 
-msgid "Restore the original audio file, byte for byte"
-msgstr "元のオーディオファイルをバイト単位で復元します"
+msgid "Restore the original audio file or decode an APL track"
+msgstr "元のオーディオファイルを復元するか、APL トラックをデコードします"
 
 msgid "Retry Skia"
 msgstr "Skia を再試行"

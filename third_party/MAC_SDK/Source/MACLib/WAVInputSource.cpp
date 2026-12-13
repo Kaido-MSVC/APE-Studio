@@ -1664,17 +1664,29 @@ int CCAFInputSource::AnalyzeSource()
             if (bFoundDesc == false)
                 return APE_ERROR_INVALID_INPUT_FILE;
 
-            // calculate the header and terminating data
-            m_nHeaderBytes = static_cast<uint32>(m_spIO->GetPosition());
-
-            // data bytes are this chunk
-            m_nDataBytes = static_cast<int64>(Chunk.mChunkSize);
+            // APE Studio：CAF 的 data 區塊以 4 位元組編輯計數開頭，須保存在容器標頭中。
+            uint32 nEditCount = 0;
+            const int64 nChunkStart = m_spIO->GetPosition();
+            if (nChunkStart < 0 || nChunkStart > m_nFileBytes || m_wfeSource.nBlockAlign == 0)
+                return APE_ERROR_INVALID_INPUT_FILE;
+            const uint64 nAvailableBytes = static_cast<uint64>(m_nFileBytes - nChunkStart);
+            const uint64 nChunkBytes = (Chunk.mChunkSize == static_cast<uint64>(-1)) ? nAvailableBytes : Chunk.mChunkSize;
+            if (nChunkBytes < sizeof(nEditCount) || nChunkBytes > nAvailableBytes)
+                return APE_ERROR_INVALID_INPUT_FILE;
+            if (nChunkStart > 0xFFFFFFFFLL - static_cast<int64>(sizeof(nEditCount)))
+                return APE_ERROR_INPUT_FILE_TOO_LARGE;
+            APE_RETURN_ON_ERROR(ReadSafe(m_spIO, &nEditCount, sizeof(nEditCount)))
+            m_nHeaderBytes = static_cast<uint32>(nChunkStart) + sizeof(nEditCount);
+            m_nDataBytes = static_cast<int64>(nChunkBytes - sizeof(nEditCount));
 
             // align at the block size
             m_nDataBytes = (m_nDataBytes / m_wfeSource.nBlockAlign) * m_wfeSource.nBlockAlign;
 
             // terminating bytes are whatever is left
-            m_nTerminatingBytes = static_cast<uint32>(m_nFileBytes - (m_nHeaderBytes + m_nDataBytes));
+            const int64 nTerminatingBytes = m_nFileBytes - (m_nHeaderBytes + m_nDataBytes);
+            if (nTerminatingBytes > 0xFFFFFFFFLL)
+                return APE_ERROR_INPUT_FILE_TOO_LARGE;
+            m_nTerminatingBytes = static_cast<uint32>(nTerminatingBytes);
 
             // we made it this far, everything must be cool
             break;

@@ -82,8 +82,8 @@ export component QueuePage inherits VerticalLayout {
         : @tr("Verify APE");
     property <string> subtitle:
         Queue.mode == JobMode.encode ? @tr("WAV, AIFF, W64, SND or CAF to Monkey's Audio, lossless")
-        : Queue.mode == JobMode.decode ? @tr("Restore the original audio file, byte for byte")
-        : Queue.mode == JobMode.convert ? @tr("Recompress APE files at another level; tags are kept")
+        : Queue.mode == JobMode.decode ? @tr("Restore the original audio file or decode an APL track")
+        : Queue.mode == JobMode.convert ? @tr("Recompress an APE file or export an APL track to APE")
         : @tr("Check that APE files decode correctly; nothing is written");
     property <bool> has-output: Queue.mode != JobMode.verify;
     property <bool> has-level: Queue.mode == JobMode.encode || Queue.mode == JobMode.convert;

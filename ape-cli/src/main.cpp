@@ -118,8 +118,8 @@ void print_help(std::string_view topic = {})
         std::println();
         say(stdout, "Commands:");
         say(stdout, "  encode   Convert uncompressed audio (WAV, AIFF, W64, SND, CAF) to APE");
-        say(stdout, "  decode   Restore APE to the original container format");
-        say(stdout, "  convert  Recompress APE or change the compression level (keeps tags)");
+        say(stdout, "  decode   Restore APE to its original container or decode an APL track");
+        say(stdout, "  convert  Recompress APE or export an APL track to APE (keeps tags)");
         say(stdout, "  verify   Verify the integrity of APE files");
         say(stdout, "  info     Show APE file information");
         say(stdout, "  tag      Read, edit and remove APEv2 tags, cover art and cue sheets");

@@ -1,6 +1,6 @@
 # ape-studio-cli 使用說明
 
-`ape-studio-cli.exe` 是 APE Studio 的命令列工具，與 GUI 共用同一個核心（`ape-core`，Monkey's Audio SDK 13.50）。CLI 以靜態 CRT 連結，不需要另外安裝 VC++ Runtime。
+`ape-studio-cli.exe` 是 APE Studio 的命令列工具，與 GUI 共用 `ape-core` 和 Monkey's Audio SDK 13.61。CLI 以靜態 CRT 連結，不需要另外安裝 VC++ Runtime。
 
 ```
 ape-studio-cli <子命令> [選項] <輸入...>
@@ -10,7 +10,7 @@ ape-studio-cli <子命令> [選項] <輸入...>
 |---|---|
 | `encode` | 未壓縮音訊（WAV、RF64、AIFF、W64、SND、CAF）轉 APE |
 | `decode` | APE 還原為原始容器格式（編碼時是 AIFF，解碼就還原成 AIFF） |
-| `convert` | APE 重新壓縮或變更壓縮等級，保留 APE 標籤 |
+| `convert` | 重新壓縮 APE 或將 APL 音軌匯出為獨立 APE，保留來源檔的標籤 |
 | `verify` | 驗證 APE 檔案完整性，不寫入任何檔案 |
 | `info` | 顯示 APE 檔案資訊（含標籤摘要） |
 | `tag` | 讀取、編輯、刪除 APEv2 標籤、封面與 Cuesheet |
@@ -19,7 +19,13 @@ ape-studio-cli <子命令> [選項] <輸入...>
 
 `tag` 子命令見下方「標籤」一節。
 
-`decode`、`verify`、`info` 也可以直接指定 `.apl`（Monkey's Audio Image Link）檔，處理其連結的區段；資料夾掃描只收 `.ape`。`.apl` 檔交給 SDK 前會先做安全檢查：`Image File=` 超過 259 位元組、組合後路徑超過 259 個字元、不是有效的 UTF-8（或含 BMP 以外的字元），或為 UNC／裝置路徑（`\\server\…`、`//server/…`、`\\?\…`、`\??\…`）時回報 `invalid_apl`。檢查範圍與 SDK 一致：凡是 SDK 會當成 APL 的檔名（例如檔名就是 `.apl`），以及前 4096 位元組含連結檔頭的檔案都會檢查，路徑以 SDK 的解碼結果判斷。只有 `Image File=` 的值有 UNC 限制，直接指定的輸入檔路徑可以是 UNC。APL 只能讀取，不能寫入標籤（`apl_read_only`）。
+`decode`、`convert`、`verify`、`info` 都可直接指定 `.apl`（Monkey's Audio Image Link）檔，處理連結的區段。CLI 的資料夾掃描只收 `.ape`。APL 交給 SDK 前會檢查 `Image File=` 的 UTF-8 編碼與路徑。原始值超過 259 位元組、組合後路徑超過 259 個字元、含 BMP 以外字元，或指向 UNC／裝置路徑時回報 `invalid_apl`。檢查涵蓋 SDK 視為 APL 的檔名及前 4096 位元組含連結檔頭的檔案。UNC 限制適用於 `Image File=`。直接指定的輸入路徑可以是 UNC。APL 只供讀取，寫入標籤會回報 `apl_read_only`。
+
+```powershell
+ape-studio-cli convert '.\track.apl' --level normal --output '.\track.ape'
+```
+
+即使壓縮等級與映像相同，`convert` 仍會產生獨立音軌，並原樣保留 APL 檔尾標籤。APL 與映像均受保護，不能作為輸出目標。部分音軌使用 SDK 產生的 WAV 檔頭，解碼為 `.wav`。涵蓋整個映像的連結會沿用映像的原始容器。部分音軌若超出 RIFF 的 32 位元長度上限，回報 `input_file_too_large`。
 
 ## 格式實測範圍
 
@@ -29,8 +35,12 @@ ape-studio-cli <子命令> [選項] <輸入...>
 | AIFF（16-bit） | 已實測：來回逐位元組相同 |
 | W64（16-bit） | 已實測：來回逐位元組相同，並與官方 MAC.exe 13.50 交叉驗證 |
 | RF64（16-bit） | 已實測：來回逐位元組相同，並與官方 MAC.exe 13.50 交叉驗證。解碼輸出 `.wav`（RF64 慣例副檔名），`info` 的 `container` 顯示 `rf64` |
-| CAF、SND（.au） | SDK 支援，未經本專案實測 |
-| 舊版 APE（3.98 以前） | SDK 支援，未經本專案實測 |
+| AIFF-C（.aifc） | `NONE`、16-bit 大端序整數 PCM 來回逐位元組相同，解碼副檔名為 `.aiff`。實測拒絕 `ulaw`。 |
+| SND／AU（.snd、.au） | 16-bit 大端序線性 PCM（編碼代號 3）來回逐位元組相同，解碼副檔名為 `.snd`。實測拒絕 μ-law。 |
+| CAF | `lpcm`、16-bit 小端序整數 PCM 來回逐位元組相同，包含有長度與以 EOF 為界的 `data` 區塊。實測拒絕 `aac `。 |
+| 歷史 APE | 實測 3.97 與 3.99 的 44.1 kHz／16-bit 立體聲，全長 PCM 與 FFmpeg 一致。3.97 的 quick 回退 full，3.99 可使用 quick。 |
+
+其他子型的代表驗收及 SDK 限制見 [P1 紀錄](p1-core-feature-verification.md)。
 
 ## 語言
 
@@ -97,7 +107,8 @@ ape-studio-cli tag <動作> [選項] <APE 或 APL 檔...>
 - 欄位名稱：ASCII 可列印字元、2～255 字元，不可使用 `ID3`、`TAG`、`OggS`、`MP+`。名稱不分大小寫。
 - 封面依檔案內容判斷格式，只接受 JPEG、PNG、GIF、BMP、WebP，上限 64 MB。欄位內容為「副檔名 + NUL + 圖片資料」。
 - CUE 自動判斷編碼：有 UTF-8 BOM 或內容是有效 UTF-8 時為 UTF-8；有 UTF-16 BOM 時依 BOM；否則使用系統 ANSI 字碼頁。實際使用的編碼會顯示在輸出中（JSON 的 `cue_encoding`）。
-- 標籤直接寫入原檔，音訊資料不變。寫入前會檢查唯讀屬性（`file_read_only`）與檔案是否被其他程式開啟（`file_in_use`）。
+- 可讀取 APEv1，文字依 Windows 系統 ANSI 字碼頁解碼。音訊容器具備可驗證的音訊尾端時，編輯後寫為 APEv2，保留未編輯的文字與旗標。早於 3.98 的 APE 音訊維持標籤唯讀（`tag_legacy_format`）。
+- 標籤修改透過同磁碟區暫存提交，音訊資料維持原樣。寫入前會檢查唯讀屬性（`file_read_only`）與檔案是否被其他程式開啟（`file_in_use`）。
 - 存檔後欄位順序依 SDK 規則排列（Monkey's Audio SDK 存檔時依欄位大小重新排序），與官方 MAC.exe 相同；GUI 標籤頁的顯示順序不受影響。
 - 只有 3.98 以後的 APE 檔可以寫入標籤：APL 依規格只能讀取（`apl_read_only`）；3.98 以前的 APE 沒有描述區塊，無法確認音訊資料的結尾位置，交給 SDK 寫入可能截到音訊，因此一律拒絕（`tag_legacy_format`）。兩者都可以 `show` 與匯出。
 - `export-cover`、`export-cue` 的輸出不得指到同一批次來源的 APE／APL 或其映像檔（含別名），否則回報 `output_is_source`。匯出與轉檔都在執行前檢查批次目的地。多個工作指定同一目的地時，涉及的工作會回報 `output_conflict`；原有的覆寫、略過及編號改名政策仍適用於各自獨立的目的地，編號不會占用同一批次其他工作的目標。

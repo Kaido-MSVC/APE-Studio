@@ -357,8 +357,8 @@ std::optional<Error> validate_field_name(std::string_view name)
 
 std::optional<Error> check_tag_region(const fs::path& ape_file)
 {
-    if (!is_ape_extension(ape_file))
-        return std::nullopt;  // APL 的標籤在 .apl 檔本身
+    if (!is_ape_extension(ape_file) && !is_apl_path(ape_file))
+        return std::nullopt;
     const auto layout = analyze_layout(ape_file);
     if (!layout)
         return layout.error();
@@ -593,6 +593,21 @@ std::expected<TagWriteResult, Error> detail::write_tags_unchecked(const fs::path
                 if (tag->RemoveField(i) != APE_ERROR_SUCCESS)
                     return std::unexpected(make_error(errc::tag_write, name));
             } else {
+                // Save 固定寫 APEv2。保留原欄位旗標，並把 APEv1 的 ANSI 值轉成 UTF-8。
+                if (!edit.clear && layout->ape_version == 1000 && contains_name(layout->ape_names, name)) {
+                    const auto value = ansi_to_utf8({field->GetFieldValue(),
+                                                    static_cast<std::size_t>(field->GetFieldValueSize())});
+                    if (value.empty())
+                        return std::unexpected(make_error(errc::tag_write, name));
+                    const int flags = (field->GetFieldFlags() & ~TAG_FIELD_FLAG_DATA_TYPE_MASK) |
+                                      TAG_FIELD_FLAG_DATA_TYPE_TEXT_UTF8;
+                    tag->SetIgnoreReadOnly(true);
+                    const int code = tag->SetFieldBinary(wide_name(name).c_str(), value.data(),
+                                                         static_cast<APE::intn>(value.size()), flags);
+                    tag->SetIgnoreReadOnly(false);
+                    if (code != APE_ERROR_SUCCESS)
+                        return std::unexpected(make_error(errc::tag_write, name));
+                }
                 ++i;
             }
         }

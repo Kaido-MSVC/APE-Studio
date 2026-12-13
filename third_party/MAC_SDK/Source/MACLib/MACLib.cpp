@@ -746,6 +746,20 @@ int DecompressCore(const APE::str_utfn * pInputFilename, const APE::str_utfn * p
         // get the input format
         APE_THROW_ON_ERROR(spAPEDecompress->GetInfo(IAPEDecompress::APE_INFO_WAVEFORMATEX, APE_POINTER_TO_INT64(&wfeInput)))
 
+        // APE Studio：區段一律使用 SDK 產生的 WAV 檔頭。
+        const bool bAPL = spAPEDecompress->GetInfo(IAPEDecompress::APE_INFO_APL) != 0;
+        const bool bRangedLink = bAPL &&
+            (spAPEDecompress->GetInfo(IAPEDecompress::APE_DECOMPRESS_TOTAL_BLOCKS) <
+             spAPEDecompress->GetInfo(IAPEDecompress::APE_INFO_TOTAL_BLOCKS));
+        if (bRangedLink && (nOutputMode == APE_DECODER_OUTPUT_WAV || nOutputMode == APE_DECODER_OUTPUT_APE))
+        {
+            // RIFF 長度欄位為 32 位元，包含音訊資料及長度欄位後的 36 位元組標頭。
+            const int64 nBlockAlign = spAPEDecompress->GetInfo(IAPEDecompress::APE_INFO_BLOCK_ALIGN);
+            const int64 nBlocks = spAPEDecompress->GetInfo(IAPEDecompress::APE_DECOMPRESS_TOTAL_BLOCKS);
+            if (nBlocks <= 0 || nBlockAlign <= 0) APE_THROW(APE_ERROR_INVALID_INPUT_FILE);
+            if (nBlocks > (0xFFFFFFFFLL - 36) / nBlockAlign) APE_THROW(APE_ERROR_INPUT_FILE_TOO_LARGE);
+        }
+
         // allocate space for the header
         spTempBuffer.AllocateArray(spAPEDecompress->GetInfo(IAPEDecompress::APE_INFO_WAV_HEADER_BYTES));
         if (spTempBuffer == APE_NULL) APE_THROW(APE_ERROR_INSUFFICIENT_MEMORY);
@@ -777,7 +791,7 @@ int DecompressCore(const APE::str_utfn * pInputFilename, const APE::str_utfn * p
 
             // flags
             const int nSourceFlags = static_cast<int>(spAPEDecompress->GetInfo(IAPEDecompress::APE_INFO_FORMAT_FLAGS));
-            const int nFlags = nSourceFlags;
+            const int nFlags = bRangedLink ? (nSourceFlags & APE_FORMAT_FLAG_FLOATING_POINT) : nSourceFlags;
 
             // originally just some flags were passed, but it seems like simply passing all of them is correct so that was changed on 3/6/2023
             //int nFlags = (nSourceFlags & MAC_FORMAT_FLAG_CAF) | (nSourceFlags & MAC_FORMAT_FLAG_SND) | (nSourceFlags & MAC_FORMAT_FLAG_W64) | (nSourceFlags & MAC_FORMAT_FLAG_AIFF);
@@ -801,7 +815,8 @@ int DecompressCore(const APE::str_utfn * pInputFilename, const APE::str_utfn * p
         spMACProgressHelper.Assign(new CMACProgressHelper(nBlocksLeft / APE_BLOCKS_PER_DECODE, pProgressCallback));
 
         // processing flags
-        IAPEDecompress::APE_GET_DATA_PROCESSING Processing = { true, (nOutputMode != APE_DECODER_OUTPUT_APE), (nOutputMode != APE_DECODER_OUTPUT_APE) };
+        const bool bRestoreImageLayout = (nOutputMode != APE_DECODER_OUTPUT_APE) && !bRangedLink;
+        IAPEDecompress::APE_GET_DATA_PROCESSING Processing = { true, bRestoreImageLayout, bRestoreImageLayout };
 
         // main decoding loop
         while (nBlocksLeft > 0)
@@ -872,7 +887,15 @@ int DecompressCore(const APE::str_utfn * pInputFilename, const APE::str_utfn * p
 
                 if (bHasTag)
                 {
+                    // APE Studio：GetIO() 指向映像，GetTag() 則代表 APL 檔的標籤。
+                    CSmartPtr<IAPEIO> spLinkIO;
                     IAPEIO * pIO = spAPEDecompress->GetIO();
+                    if (bAPL)
+                    {
+                        spLinkIO.Assign(CreateIAPEIO());
+                        APE_THROW_ON_ERROR(spLinkIO->Open(pInputFilename, true))
+                        pIO = spLinkIO.GetPtr();
+                    }
                     APE_THROW_ON_ERROR(pIO->Seek(-nTagBytes, SeekFileEnd))
                     APE_THROW_ON_ERROR(pIO->Read(&spTempBuffer[spAPEDecompress->GetInfo(IAPEDecompress::APE_INFO_WAV_TERMINATING_BYTES)], nTagBytes))
                 }

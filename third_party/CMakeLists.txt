@@ -3,7 +3,7 @@
 # SDK 根目錄附的 CMakeLists.txt 是 GCC/Clang 取向（-Wall -Wextra、-municode、-Wl,...），
 # 無法直接用於 MSVC，因此這裡依 SDK 內附的
 # "Source/Projects/Visual Studio - 2022/MACLib/MACLib.vcxproj" 的原始檔清單與
-# 前置處理器定義，自行編譯 MACLib 靜態函式庫。MAC_SDK/ 內容保持官方原樣，不修改。
+# 前置處理器定義，自行編譯 MACLib 靜態函式庫。APL、CAF 相容性修正列於 P1 驗收報告。
 
 set(MAC_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/MAC_SDK")
 set(MAC_SRC "${MAC_SDK_DIR}/Source")

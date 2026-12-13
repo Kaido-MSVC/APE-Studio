@@ -15,6 +15,8 @@ Monkey's Audio（APE）編碼、解碼、驗證及標籤管理工具，提供 GU
 
 CLI 用法見 [`docs/cli.md`](docs/cli.md)。
 
+目前原始碼的 P1 功能可從 GUI「轉檔」或 CLI `convert` 匯出 APL 音軌為獨立 APE。也可用兩端的編碼與解碼入口處理已驗證的 AIFF-C、SND／AU 與 CAF PCM 子型。格式範圍及歷史 APE 測試見 [P1 驗收紀錄](docs/p1-core-feature-verification.md)。
+
 ## 建置需求
 
 | 工具 | 版本 | 用途 |
@@ -42,23 +44,25 @@ build.cmd release-cli
 
 ## 測試
 
-```cmd
-cd out\build\release
-ctest --output-on-failure
+```powershell
+pwsh -NoProfile -File tests/p1-tests.ps1 -FetchLegacy
+ctest --test-dir out/build/release --output-on-failure
 ```
 
-- 需要 PowerShell 7（`pwsh`）。測試資料由 `wavtool` 產生，輸出在 `out\build\release\test-work\`。
+- 需要 PowerShell 7（`pwsh`）。首次測試以 `-FetchLegacy` 取得兩個歷史 APE 樣本。腳本驗證固定的 SHA-256 並存入 `out/p1-fixtures`，之後執行 CTest 可離線使用。其他測試資料由腳本或 `wavtool` 產生，輸出在對應建置目錄的 `test-work`。
 - 交叉驗證使用官方發布版 Monkey's Audio 的 `MAC.exe`，預設路徑 `D:\Program Files\Monkey's Audio x64\MAC.exe`，可用 CMake 快取變數 `APE_STUDIO_OFFICIAL_MAC` 變更。測試接受數位簽章有效的 13.61 或相容性基準 13.50。跨版驗證檢查雙向解碼與原檔一致，整個 APE 檔的逐位元組比對則使用同版工具。找不到符合條件的版本時，改用 SDK 13.61 原始碼編出的 `MAC.exe`（備援），並在結果中註明。
 - 測試只讀取官方安裝資料夾，不在其中寫入任何檔案。
 - 標籤轉換（ID3v2／LIST INFO → APEv2）另用一個 EAC 抓取的實際 WAV 測試，路徑由 CMake 快取變數 `APE_STUDIO_EAC_SAMPLE` 指定。測試只讀取並複製該檔案，找不到時略過這組測試並註明。
 
-CTest 共有四組：
+含 GUI 的 Release 建置有六組 CTest。
 
 | 名稱 | 內容 |
 |---|---|
 | `integration` | CLI 主要流程、官方 MAC.exe 交叉驗證、標籤、encode 的標籤轉換（含損毀的 ID3v2）、安全測試、多語系 |
 | `security` | 0.1.1 安全修正的回歸測試（`tests\security-tests.ps1`）：來源檔保護、CLI tag 取消、APL／seek table／PNG 惡意測試檔、標籤寫入限制、GUI 的資料處理（`gui_logic_tests`） |
 | `gui` | GUI 與 CLI 輸出逐位元組一致、渲染器備援（預檢失敗、啟動中途失敗、重新嘗試 Skia、版本變更）。需要互動式桌面，會短暫開啟 GUI 視窗 |
+| `p0_data_preservation` | 批次輸出碰撞、標籤交易、原檔與暫存清理 |
+| `p1_core_features` | 代表容器、歷史 APE、APEv1 遷移、APL 片段、來源保全與 GUI／CLI 一致性 |
 | `translations` | GUI 與 CLI 用到的每個原文都有繁體中文與日文翻譯 |
 
 GUI 測試以 `ape-studio.exe --self-test` 執行，並以環境變數 `APE_STUDIO_DATA_DIR` 指定獨立的資料夾，不會動到使用者的設定。疑難排解用的環境變數：

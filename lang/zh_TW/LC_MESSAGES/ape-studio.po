@@ -81,11 +81,11 @@ msgstr "  -t, --threads <數量>    每個檔案使用的 SDK 執行緒數（預
 msgid "  clear          Remove all APE tag fields"
 msgstr "  clear          清除全部 APE 標籤欄位"
 
-msgid "  convert  Recompress APE or change the compression level (keeps tags)"
-msgstr "  convert  APE 重新壓縮或變更壓縮等級（保留標籤）"
+msgid "  convert  Recompress APE or export an APL track to APE (keeps tags)"
+msgstr "  convert  重新壓縮 APE 或將 APL 音軌匯出為 APE（保留標籤）"
 
-msgid "  decode   Restore APE to the original container format"
-msgstr "  decode   APE 還原為原始容器格式"
+msgid "  decode   Restore APE to its original container or decode an APL track"
+msgstr "  decode   還原 APE 的原始容器或解碼 APL 音軌"
 
 msgid "  encode   Convert uncompressed audio (WAV, AIFF, W64, SND, CAF) to APE"
 msgstr "  encode   未壓縮音訊（WAV、AIFF、W64、SND、CAF）轉 APE"
@@ -675,8 +675,8 @@ msgstr "快速驗證通過"
 msgid "Reading…"
 msgstr "讀取中…"
 
-msgid "Recompress APE files at another level; tags are kept"
-msgstr "以其他等級重新壓縮 APE 檔；保留標籤"
+msgid "Recompress an APE file or export an APL track to APE"
+msgstr "重新壓縮 APE 或將 APL 音軌匯出為 APE"
 
 msgid "Remove"
 msgstr "移除"
@@ -699,8 +699,8 @@ msgstr "渲染器：{}"
 msgid "Rendering"
 msgstr "渲染"
 
-msgid "Restore the original audio file, byte for byte"
-msgstr "逐位元組還原原始音訊檔"
+msgid "Restore the original audio file or decode an APL track"
+msgstr "還原原始音訊檔或解碼 APL 音軌"
 
 msgid "Retry Skia"
 msgstr "重新嘗試 Skia"
