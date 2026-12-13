@@ -41,7 +41,7 @@ set_target_properties(core_tests PROPERTIES
 # 交叉驗證使用官方發布版 MAC.exe（唯讀使用，不在其資料夾寫入任何檔案）。
 # 路徑含空白與單引號；CMake 以整個字串傳給 ctest，測試腳本一律以 -LiteralPath 處理。
 set(APE_STUDIO_OFFICIAL_MAC "D:/Program Files/Monkey's Audio x64/MAC.exe"
-    CACHE FILEPATH "官方發布版 Monkey's Audio MAC.exe（13.50）")
+    CACHE FILEPATH "官方發布版 Monkey's Audio MAC.exe（13.61 或相容性基準 13.50）")
 
 # 標籤轉換測試用的 EAC 實際檔案（規格 5.5.5）。只讀取並複製到 test-work；找不到時略過該組測試。
 set(APE_STUDIO_EAC_SAMPLE "D:/music/Carmen-Fantasie/02 Légende en sol mineur, op. 17.wav"

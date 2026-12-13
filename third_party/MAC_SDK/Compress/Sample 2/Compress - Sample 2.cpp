@@ -168,8 +168,8 @@ int wmain(int argc, wchar_t * argv[])
     }
 
     // start the encoder
-    nRetVal = MACDll.StartW(hAPECompress, cOutputFile, &wfeAudioFormat, MAX_AUDIO_BYTES_UNKNOWN,
-        APE_COMPRESSION_LEVEL_HIGH, NULL, CREATE_WAV_HEADER_ON_DECOMPRESSION);
+    nRetVal = MACDll.StartW(hAPECompress, cOutputFile, &wfeAudioFormat, APE_MAX_AUDIO_BYTES_UNKNOWN,
+        APE_COMPRESSION_LEVEL_HIGH, NULL, APE_CREATE_WAV_HEADER_ON_DECOMPRESSION);
 
     if (nRetVal != 0)
     {

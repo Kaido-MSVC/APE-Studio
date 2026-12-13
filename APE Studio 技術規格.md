@@ -16,10 +16,10 @@
 | 初始版本 | 0.1.0 |
 | 主要語言 | C++23 |
 | GUI 框架 | Slint 1.19.1（固定版本，CMake FetchContent，啟用 Skia 渲染器，保留預設的 femtovg 作為備援） |
-| 編解碼核心 | Monkey's Audio SDK 13.50（`MAC_1350_SDK.zip`，固定版本） |
-| 編譯器 | MSVC 19.52.37029（工具集 14.52） |
-| IDE 工具鏈 | Visual Studio Community 2026（18.12.12412.261） |
-| 建置系統 | CMake 4.5.0 |
+| 編解碼核心 | Monkey's Audio SDK 13.61（`MAC_1361_SDK.zip`，固定版本） |
+| 編譯器 | MSVC 19.52.37032（工具集 14.52） |
+| IDE 工具鏈 | Visual Studio Community 2026（18.13.12503.80） |
+| 建置系統 | CMake 4.5.1（最低 4.5） |
 | 建置工具 | Ninja 1.13.2 |
 | Rust 工具鏈 | Rust 1.100.1 stable-x86_64-pc-windows-msvc（僅供 Slint FetchContent 建置 Slint C++ 函式庫使用） |
 | LLVM clang | 23.1.4（`C:\Program Files\LLVM`；Skia 建置相依，僅建置期使用） |
@@ -30,9 +30,9 @@
 | 自有程式碼授權 | MIT |
 | 介面語言 | 繁體中文、英文、日文 |
 
-上表工具版本為 2026-11-29 於開發主機實際查詢的結果（`cl`、`cmake --version`、`ninja --version`、`wix --version`、`rustc --version`、`clang --version`，以及 VS 安裝目錄下 `VC\Redist\MSVC` 的實際資料夾名稱）。
+上表工具版本為 2026-12-13 於開發主機實際查詢的結果（`cl`、`cmake --version`、`ninja --version`、`wix --version`、`rustc --version`、`clang --version`，以及 VS 安裝目錄下 `VC\Redist\MSVC` 的實際資料夾名稱）。
 
-注意：PATH 上另有 Strawberry Perl 附帶的 CMake 3.29.2 與 Ninja 1.12.0（`C:\Strawberry\c\bin`），排序在官方版本之後。建置時須確認實際解析到的是 CMake 4.5.0 與 Ninja 1.13.2，必要時在 CMakePresets 中以絕對路徑指定 `CMAKE_MAKE_PROGRAM`。
+若 PATH 同時包含其他來源的 CMake 與 Ninja，建置時請確認解析到本節列出的版本。必要時可在 CMakePresets 中以絕對路徑指定 `CMAKE_MAKE_PROGRAM`。
 
 工具升級時須重新確認版本並更新本表。
 
@@ -40,7 +40,7 @@
 
 - Monkey's Audio SDK 根目錄附有 `CMakeLists.txt`，但它是 GCC／MinGW 取向（`-municode`、`-Wl,...` 等選項），MSVC 不適用。SDK 原始碼解壓至 `third_party/MAC_SDK/`，保持官方內容不修改，由專案自行撰寫的 `third_party/CMakeLists.txt` 編譯 MACLib 靜態函式庫，供 `ape-core` 連結。
 - MACLib 編譯所需的前置處理器定義、原始檔清單及編譯選項，以 SDK 內附的 VS2022 專案檔為準，不自行增刪原始檔。
-- Slint 透過 `FetchContent` 取得 v1.19.1 原始碼並以 Corrosion 呼叫 Cargo 建置，因此建置主機須有 Rust 工具鏈；執行期不依賴 Rust。
+- Slint 透過 `FetchContent` 取得 v1.19.1 原始碼。CMake 套用 `third_party/slint/Cargo.lock` 後，以 Corrosion 呼叫 Cargo 並以 `--locked` 建置。建置主機須有 Rust 工具鏈，執行期不需要 Rust。
 - Skia 建置需要 LLVM clang：Slint 的 CMake 以 `find_program(clang)` 尋找 clang，並以 `CLANGCC`／`CLANGCXX` 傳給 Cargo（原型建置時實際解析到 `C:\Program Files\LLVM\bin\clang.exe` 23.1.4）。README 的建置需求須列出此項，版本以實際查詢結果為準。
 - 建置設定使用 `CMakePresets.json`，沿用 `D:\cmake` 的共用 C++23 設定。
 
@@ -450,8 +450,8 @@ CLI 不應依賴 Slint GUI 函式庫。
 
 「官方工具」的定義：
 
-- **主要**：Monkey's Audio 官方網站發布、與 SDK 同版本（13.50）的安裝檔內附 `MAC.exe`。下載前須先向使用者報告下載網址與檔案大小，取得同意後才下載；下載檔放在專案外的獨立目錄，不納入版本控制，並記錄 SHA-256。
-- **備援**：官方安裝檔無法取得時，才使用由 SDK 13.50 內附 Console 原始碼編出的 `MAC.exe`，報告中須註明使用的是備援版本。
+- **主要**：Monkey's Audio 官方發布且數位簽章有效的 `MAC.exe`，可用與 SDK 同版的 13.61，或上一版 13.50 作為跨版本相容性基準。下載安裝檔前須先向使用者報告網址與大小並取得同意。下載檔放在專案外的獨立目錄，記錄 SHA-256。
+- **備援**：無法取得符合條件的官方 `MAC.exe` 時，使用由 SDK 13.61 內附 Console 原始碼編出的版本，並在報告中註明。
 
 ### 渲染器備援測試
 

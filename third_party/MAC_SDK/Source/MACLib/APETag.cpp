@@ -300,7 +300,7 @@ int CAPETag::Analyze()
         SetFieldString(APE_TAG_FIELD_TRACK, cTrack, false);
 
         if ((ID3Tag.Genre == CAPETag::s_nID3GenreUndefined) ||
-            (static_cast<size_t>(ID3Tag.Genre) >= CAPETag::s_nID3GenreCount))
+            (static_cast<int>(ID3Tag.Genre) >= CAPETag::s_nID3GenreCount))
         {
             SetFieldString(APE_TAG_FIELD_GENRE, APE_TAG_GENRE_UNDEFINED);
         }

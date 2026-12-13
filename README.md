@@ -19,14 +19,14 @@ CLI 用法見 [`docs/cli.md`](docs/cli.md)。
 
 | 工具 | 版本 | 用途 |
 |---|---|---|
-| Visual Studio Community 2026（MSVC 工具集 14.52） | 18.12 / MSVC 19.52.37029 | C++23 編譯器 |
-| CMake | 4.5.0 | 建置系統 |
+| Visual Studio Community 2026（MSVC 工具集 14.52） | 18.13 / MSVC 19.52.37032 | C++23 編譯器 |
+| CMake | 4.5.1（最低 4.5） | 建置系統 |
 | Ninja | 1.13.2 | 建置工具 |
 | Rust（stable-x86_64-pc-windows-msvc） | 1.100.1 | 建置 Slint C++ 函式庫（僅 GUI；執行期不需要） |
 | LLVM clang | 23.1.4 | Skia 建置相依（Slint 的 CMake 以 `find_program(clang)` 尋找並傳給 Cargo；僅 GUI） |
 | WiX Toolset | 7.0.1 | 建置 MSI（僅封裝時） |
 
-以上為 2026-11-29 開發主機實際使用的版本。只建置 CLI（`release-cli` preset）時不需要 Rust 與 LLVM。
+以上為 2026-12-13 開發主機的工具版本。GUI 的 Rust 相依套件由 [`third_party/slint/Cargo.lock`](third_party/slint/Cargo.lock) 鎖定。只建置 CLI（`release-cli` preset）時不需要 Rust 與 LLVM。
 
 注意：若 PATH 上有其他 CMake／Ninja（例如 Strawberry Perl 附帶的版本），須確認實際解析到的是上表版本。
 
@@ -48,7 +48,7 @@ ctest --output-on-failure
 ```
 
 - 需要 PowerShell 7（`pwsh`）。測試資料由 `wavtool` 產生，輸出在 `out\build\release\test-work\`。
-- 交叉驗證使用官方發布版 Monkey's Audio 13.50 的 `MAC.exe`，預設路徑 `D:\Program Files\Monkey's Audio x64\MAC.exe`，可用 CMake 快取變數 `APE_STUDIO_OFFICIAL_MAC` 變更。測試會先確認版本為 13.50 且數位簽章有效；不符或找不到時，改用 SDK 原始碼編出的 `MAC.exe`（備援），並在結果中註明。
+- 交叉驗證使用官方發布版 Monkey's Audio 的 `MAC.exe`，預設路徑 `D:\Program Files\Monkey's Audio x64\MAC.exe`，可用 CMake 快取變數 `APE_STUDIO_OFFICIAL_MAC` 變更。測試接受數位簽章有效的 13.61 或相容性基準 13.50。跨版驗證檢查雙向解碼與原檔一致，整個 APE 檔的逐位元組比對則使用同版工具。找不到符合條件的版本時，改用 SDK 13.61 原始碼編出的 `MAC.exe`（備援），並在結果中註明。
 - 測試只讀取官方安裝資料夾，不在其中寫入任何檔案。
 - 標籤轉換（ID3v2／LIST INFO → APEv2）另用一個 EAC 抓取的實際 WAV 測試，路徑由 CMake 快取變數 `APE_STUDIO_EAC_SAMPLE` 指定。測試只讀取並複製該檔案，找不到時略過這組測試並註明。
 

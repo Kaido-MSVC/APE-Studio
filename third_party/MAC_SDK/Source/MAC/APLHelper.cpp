@@ -229,7 +229,7 @@ int64 CAPLHelper::GetAPESampleRate(const CString & strFilename)
         int nFunctionRetVal = APE_ERROR_SUCCESS;
 
         spAPEDecompress.Assign(CreateIAPEDecompress(strFilename, &nFunctionRetVal, true, false, false));
-        if (spAPEDecompress == APE_NULL || nFunctionRetVal != APE_ERROR_SUCCESS) throw(static_cast<intn>(nFunctionRetVal));
+        if (spAPEDecompress == APE_NULL || nFunctionRetVal != APE_ERROR_SUCCESS) APE_THROW(nFunctionRetVal);
 
         nSampleRate = spAPEDecompress->GetInfo(IAPEDecompress::APE_INFO_SAMPLE_RATE);
     }

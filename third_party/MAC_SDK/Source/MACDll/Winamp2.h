@@ -2,6 +2,7 @@
 
 #include <afxmt.h>
 #include "WinampSettingsDlg.h"
+#include <mutex>
 
 /**************************************************************************************************
 Defines
@@ -57,18 +58,18 @@ protected:
 
     // use ugly statics since Winamp is built around global variables
     static HANDLE s_hTimer;
-    static CCriticalSection & GetLock();
     static CString s_strFilenameExtendedInfo;
     static APE::CSmartPtr<APE::IAPEDecompress> s_spAPEDecompressExtendedFileInfo;
     static APE::CSmartPtr<APE::IAPEDecompress> s_spAPEDecompressPlay;
-    static APE::CSmartPtr<TCHAR> m_spCurrentFilename;          // the name of the currently playing file
-    static int m_nDecodePositionMS;                            // the current decoding position, in milliseconds
-    static int m_nPaused;                                      // paused
-    static int m_nSeekNeeded;                                  // if != -1, it's the point (ms) to seek to
-    static int m_nKillDecodeThread;                            // the kill switch for the decode thread
-    static HANDLE m_hDecodeThread;                             // the handle to the decode thread
-    static long m_nScaledBitsPerSample;
-    static long m_nScaledBytesPerSample;
-    static double m_dLengthMS;
-    static CWinampSettingsDlg m_WinampSettingsDlg;
+    static APE::CSmartPtr<TCHAR> s_spCurrentFilename;          // the name of the currently playing file
+    static int s_nDecodePositionMS;                            // the current decoding position, in milliseconds
+    static int s_nPaused;                                      // paused
+    static int s_nSeekNeeded;                                  // if != -1, it's the point (ms) to seek to
+    static int s_nKillDecodeThread;                            // the kill switch for the decode thread
+    static HANDLE s_hDecodeThread;                             // the handle to the decode thread
+    static long s_nScaledBitsPerSample;
+    static long s_nScaledBytesPerSample;
+    static double s_dLengthMS;
+    static CWinampSettingsDlg s_WinampSettingsDlg;
+    static std::mutex s_Lock;
 };

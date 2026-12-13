@@ -15,7 +15,7 @@ class CMACApp : public CWinApp
 {
 public:
     // construction / destruction
-    CMACApp() noexcept;
+    CMACApp() APE_NO_EXCEPT;
     ~CMACApp() APE_OVERRIDE;
 
     // initialize

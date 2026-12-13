@@ -1,4 +1,4 @@
-# Monkey's Audio SDK 13.50（MAC_1350_SDK.zip）
+# Monkey's Audio SDK 13.61（MAC_1361_SDK.zip）
 #
 # SDK 根目錄附的 CMakeLists.txt 是 GCC/Clang 取向（-Wall -Wextra、-municode、-Wl,...），
 # 無法直接用於 MSVC，因此這裡依 SDK 內附的

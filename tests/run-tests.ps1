@@ -54,22 +54,25 @@ function New-Audio([string] $path, [int] $seconds, [string[]] $options = @()) {
 }
 
 # --- 交叉驗證工具 ---------------------------------------------------------
+$sdkVersion = "13.61"
 $mac = $null
 $macLabel = $null
+$macVersion = $sdkVersion
 if ($OfficialMac -and (Test-Path -LiteralPath $OfficialMac)) {
     $version = (Get-Item -LiteralPath $OfficialMac).VersionInfo.FileVersion
     $signature = Get-AuthenticodeSignature -LiteralPath $OfficialMac
     Write-Host "官方 MAC.exe：$OfficialMac（版本 $version，簽章 $($signature.Status)）"
-    if ($version -eq "13.50" -and $signature.Status -eq "Valid") {
+    if ($version -in @($sdkVersion, "13.50") -and $signature.Status -eq "Valid") {
         $mac = $OfficialMac
-        $macLabel = "官方發布版 MAC.exe 13.50"
+        $macVersion = $version
+        $macLabel = "官方發布版 MAC.exe $version"
     } else {
         Write-Host "官方 MAC.exe 版本或簽章不符，改用備援版本" -ForegroundColor Yellow
     }
 }
 if (-not $mac) {
     $mac = $fallbackMac
-    $macLabel = "備援：SDK 13.50 原始碼編出的 MAC.exe"
+    $macLabel = "備援：SDK $sdkVersion 原始碼編出的 MAC.exe"
 }
 Write-Host "交叉驗證使用：$macLabel"
 
@@ -176,7 +179,14 @@ foreach ($case in $crossCases) {
     $back2 = Join-Path $crossDir "ours→official $tag$ext"
     Check ((Invoke-Mac $oursApe $back2 -d) -eq 0 -and (Same-File $case.Wav $back2)) "[$tag] APE Studio 編碼、官方工具解碼，與原檔相同"
     Check ((Invoke-Mac $oursApe -v) -eq 0) "[$tag] 官方工具驗證 APE Studio 的輸出"
-    Check (Same-File $oursApe $officialApe) "[$tag] 兩者以 Normal 編出的 APE 檔逐位元組相同"
+    # 不同版本的 APE 檔會記錄各自的編碼器版本。跨版仍驗證雙向還原，同版再比對整個 APE 檔。
+    $sameVersionApe = $officialApe
+    if ($macVersion -ne $sdkVersion) {
+        $sameVersionApe = Join-Path $crossDir "reference $tag.ape"
+        & $fallbackMac $case.Wav $sameVersionApe -c2000 *> $null
+        Check ($LASTEXITCODE -eq 0) "[$tag] SDK $sdkVersion 參考工具編碼"
+    }
+    Check ((Test-Path -LiteralPath $sameVersionApe) -and (Same-File $oursApe $sameVersionApe)) "[$tag] 同版工具以 Normal 編出的 APE 檔逐位元組相同"
 }
 
 # --- convert ----------------------------------------------------------------
@@ -646,7 +656,7 @@ Check ((Invoke-Cli encode).Exit -eq 2) "沒有輸入檔回報參數錯誤"
 Check ((Invoke-Cli bogus).Exit -eq 2) "未知子命令回報參數錯誤"
 Check ((Invoke-Cli help encode).Exit -eq 0) "help encode"
 $v = Invoke-CliJson version
-Check ($v.Exit -eq 0 -and $v.Json.sdk_version -eq "13.50") "version --json"
+Check ($v.Exit -eq 0 -and $v.Json.sdk_version -eq $sdkVersion) "version --json"
 
 # --- 多語系（與 GUI 共用翻譯表） ---------------------------------------------
 foreach ($case in @(@("en", "Usage: ape-studio-cli"), @("zh-TW", "用法：ape-studio-cli"), @("ja", "使い方：ape-studio-cli"))) {

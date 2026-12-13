@@ -162,7 +162,7 @@ Add "1. Monkey's Audio SDK $macVersion"
 Add $rule
 Add "Copyright 2000-2027 Matthew T. Ashland. All rights reserved."
 Add "License: BSD-3-Clause (Monkey's Audio License Agreement)"
-Add "Source: https://www.monkeysaudio.com/ (MAC_1350_SDK.zip, unmodified)"
+Add "Source: https://www.monkeysaudio.com/ (MAC_1361_SDK.zip, unmodified source files)"
 Add "Used in: ape-studio.exe, ape-studio-cli.exe (statically linked)"
 Add "License text: $macLicense"
 Add ""

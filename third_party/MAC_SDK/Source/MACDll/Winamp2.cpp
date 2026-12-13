@@ -68,27 +68,21 @@ In_Module g_APEWinampPluginModule =
 /**************************************************************************************************
 Global variables -- shoot me now
 **************************************************************************************************/
-APE::CSmartPtr<TCHAR> CAPEWinampPlugin::m_spCurrentFilename;
-int CAPEWinampPlugin::m_nDecodePositionMS = -1;
-int CAPEWinampPlugin::m_nPaused = 0;
-int CAPEWinampPlugin::m_nSeekNeeded = -1;
-int CAPEWinampPlugin::m_nKillDecodeThread = 0;
-HANDLE CAPEWinampPlugin::m_hDecodeThread = INVALID_HANDLE_VALUE;
-long CAPEWinampPlugin::m_nScaledBitsPerSample = 0;
-long CAPEWinampPlugin::m_nScaledBytesPerSample = 0;
+APE::CSmartPtr<TCHAR> CAPEWinampPlugin::s_spCurrentFilename;
+int CAPEWinampPlugin::s_nDecodePositionMS = -1;
+int CAPEWinampPlugin::s_nPaused = 0;
+int CAPEWinampPlugin::s_nSeekNeeded = -1;
+int CAPEWinampPlugin::s_nKillDecodeThread = 0;
+HANDLE CAPEWinampPlugin::s_hDecodeThread = INVALID_HANDLE_VALUE;
+long CAPEWinampPlugin::s_nScaledBitsPerSample = 0;
+long CAPEWinampPlugin::s_nScaledBytesPerSample = 0;
 APE::CSmartPtr<APE::IAPEDecompress> CAPEWinampPlugin::s_spAPEDecompressPlay;
-double CAPEWinampPlugin::m_dLengthMS = 0;
-CWinampSettingsDlg CAPEWinampPlugin::m_WinampSettingsDlg;
+double CAPEWinampPlugin::s_dLengthMS = 0;
+CWinampSettingsDlg CAPEWinampPlugin::s_WinampSettingsDlg;
 CString CAPEWinampPlugin::s_strFilenameExtendedInfo;
 APE::CSmartPtr<APE::IAPEDecompress> CAPEWinampPlugin::s_spAPEDecompressExtendedFileInfo;
 HANDLE CAPEWinampPlugin::s_hTimer = APE_NULL;
-CCriticalSection & CAPEWinampPlugin::GetLock()
-{
-    static CCriticalSection * s_pLock = APE_NULL;
-    if (s_pLock == APE_NULL)
-        s_pLock = new CCriticalSection;
-    return *s_pLock;
-}
+std::mutex CAPEWinampPlugin::s_Lock;
 
 /**************************************************************************************************
 Plays a file (called once on the start of a file)
@@ -97,16 +91,16 @@ int CAPEWinampPlugin::Play(char * pFilename)
 {
     // reset or initialize any public variables
     CSmartPtr<str_utfn> spFilename(CAPECharacterHelper::GetUTFNFromANSI(pFilename), true);
-    m_spCurrentFilename.AllocateArray(static_cast<int>(_tcslen(spFilename)) + 1);
-    memcpy(m_spCurrentFilename.GetPtr(), spFilename, (_tcslen(spFilename) + 1) * sizeof(str_utfn));
+    s_spCurrentFilename.AllocateArray(static_cast<int>(_tcslen(spFilename) + 1));
+    memcpy(s_spCurrentFilename.GetPtr(), spFilename, (_tcslen(spFilename) + 1) * sizeof(str_utfn));
 
-    m_nPaused = 0;
-    m_nDecodePositionMS = 0;
-    m_nSeekNeeded = -1;
+    s_nPaused = 0;
+    s_nDecodePositionMS = 0;
+    s_nSeekNeeded = -1;
 
     // open the file
     int nErrorCode = 0;
-    s_spAPEDecompressPlay.Assign(CreateIAPEDecompress(m_spCurrentFilename.GetPtr(), &nErrorCode, true, true, false));
+    s_spAPEDecompressPlay.Assign(CreateIAPEDecompress(s_spCurrentFilename.GetPtr(), &nErrorCode, true, true, false));
     if ((s_spAPEDecompressPlay == APE_NULL) || (nErrorCode != APE_ERROR_SUCCESS))
         return -1;
 
@@ -136,22 +130,22 @@ int CAPEWinampPlugin::Play(char * pFilename)
     // set the "scaled" bps
     if (GetSettings()->m_bScaleOutput)
     {
-        m_nScaledBitsPerSample = SCALED_BITS;
-        m_nScaledBytesPerSample = (SCALED_BITS / 8);
+        s_nScaledBitsPerSample = SCALED_BITS;
+        s_nScaledBytesPerSample = (SCALED_BITS / 8);
     }
     else
     {
-        m_nScaledBitsPerSample = static_cast<long>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_BITS_PER_SAMPLE));
-        m_nScaledBytesPerSample = static_cast<long>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_BYTES_PER_SAMPLE));
+        s_nScaledBitsPerSample = static_cast<long>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_BITS_PER_SAMPLE));
+        s_nScaledBytesPerSample = static_cast<long>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_BYTES_PER_SAMPLE));
     }
 
     // set the length
     double dBlocks = static_cast<double>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_DECOMPRESS_TOTAL_BLOCKS));
     double dMilliseconds = (dBlocks * static_cast<double>(1000)) / static_cast<double>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_SAMPLE_RATE));
-    m_dLengthMS = dMilliseconds;
+    s_dLengthMS = dMilliseconds;
 
     // open the output module
-    int nMaxLatency = g_APEWinampPluginModule.outMod->Open(static_cast<int>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_SAMPLE_RATE)), static_cast<int>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_CHANNELS)), m_nScaledBitsPerSample, -1,-1);
+    int nMaxLatency = g_APEWinampPluginModule.outMod->Open(static_cast<int>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_SAMPLE_RATE)), static_cast<int>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_CHANNELS)), s_nScaledBitsPerSample, -1,-1);
     if (nMaxLatency < 0)
     {
         s_spAPEDecompressPlay.Delete();
@@ -169,17 +163,17 @@ int CAPEWinampPlugin::Play(char * pFilename)
     g_APEWinampPluginModule.SetInfo(static_cast<int>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_DECOMPRESS_AVERAGE_BITRATE)), static_cast<int>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_SAMPLE_RATE) / 1000), static_cast<int>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_CHANNELS)), 1);
 
     // create the new thread
-    m_nKillDecodeThread = 0;
+    s_nKillDecodeThread = 0;
     unsigned long nThreadID;
-    m_hDecodeThread = static_cast<HANDLE>(CreateThread(APE_NULL, 0, static_cast<LPTHREAD_START_ROUTINE>(DecodeThread), static_cast<void *>(&m_nKillDecodeThread), 0, &nThreadID));
-    if (m_hDecodeThread == APE_NULL)
+    s_hDecodeThread = static_cast<HANDLE>(CreateThread(APE_NULL, 0, static_cast<LPTHREAD_START_ROUTINE>(DecodeThread), static_cast<void *>(&s_nKillDecodeThread), 0, &nThreadID));
+    if (s_hDecodeThread == APE_NULL)
     {
         s_spAPEDecompressPlay.Delete();
         return -1;
     }
 
     // set the thread priority
-    if (SetThreadPriority(m_hDecodeThread, GetSettings()->m_nThreadPriority) == 0)
+    if (SetThreadPriority(s_hDecodeThread, GetSettings()->m_nThreadPriority) == 0)
     {
         s_spAPEDecompressPlay.Delete();
         return -1;
@@ -194,19 +188,19 @@ Stops the file (called anytime a file is stopped, or restarted)
 void CAPEWinampPlugin::Stop()
 {
     // if the decode thread is active, kill it
-    if (m_hDecodeThread != INVALID_HANDLE_VALUE)
+    if (s_hDecodeThread != INVALID_HANDLE_VALUE)
     {
         // set the flag to kill the thread and then wait
-        m_nKillDecodeThread = 1;
+        s_nKillDecodeThread = 1;
 
         // this used to wait INFINITE, but then check for WAIT_TIMEOUT and error message and kill the thread
         // that doesn't make sense to me because how could it ever timeout on an infinite wait
         // so we just removed the return value check instead
-        WaitForSingleObject(m_hDecodeThread, INFINITE);
+        WaitForSingleObject(s_hDecodeThread, INFINITE);
 
         // close the thread
-        CloseHandle(m_hDecodeThread);
-        m_hDecodeThread = INVALID_HANDLE_VALUE;
+        CloseHandle(s_hDecodeThread);
+        s_hDecodeThread = INVALID_HANDLE_VALUE;
     }
 
     // cleanup global objects
@@ -226,7 +220,7 @@ BOOL CAPEWinampPlugin::CheckBufferForSilence(void * pBuffer, const uint32 nSampl
 {
     uint32 nSum = 0;
 
-    if (m_nScaledBitsPerSample == 8)
+    if (s_nScaledBitsPerSample == 8)
     {
         unsigned char * pData = static_cast<unsigned char *>(pBuffer);
         for (uint32 z = 0; z < nSamples; z++, pData++)
@@ -234,7 +228,7 @@ BOOL CAPEWinampPlugin::CheckBufferForSilence(void * pBuffer, const uint32 nSampl
 
         nSum <<= 8;
     }
-    else if (m_nScaledBitsPerSample == 16)
+    else if (s_nScaledBitsPerSample == 16)
     {
         int16 * pData = static_cast<int16 *>(pBuffer);
         for (uint32 z = 0; z < nSamples; z++, pData++)
@@ -305,22 +299,22 @@ DWORD WINAPI __stdcall CAPEWinampPlugin::DecodeThread(void * pbKillSwitch)
     long nSilenceMS = 0;
 
     // the sample buffer...must be able to hold twice the original 1152 samples for DSP
-    int64 nBufferSize = s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_CHANNELS) * 1152 * 2 * static_cast<int64>(m_nScaledBytesPerSample);
+    int64 nBufferSize = s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_CHANNELS) * 1152 * 2 * static_cast<int64>(s_nScaledBytesPerSample);
     CSmartPtr<unsigned char> spSampleBuffer(nBufferSize);
 
     // start the decoding loop
     while (!*(reinterpret_cast<int *>(pbKillSwitch)))
     {
         // seek if necessary
-        if (m_nSeekNeeded != -1)
+        if (s_nSeekNeeded != -1)
         {
             // update the decode position and reset the seek needed flag
-            m_nDecodePositionMS = m_nSeekNeeded;
-            m_nSeekNeeded = -1;
+            s_nDecodePositionMS = s_nSeekNeeded;
+            s_nSeekNeeded = -1;
 
             // need to use doubles to avoid overflows (at around 10 minutes)
             double dLengthMS = (static_cast<double>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_DECOMPRESS_TOTAL_BLOCKS)) * static_cast<double>(1000)) / static_cast<double>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_SAMPLE_RATE));
-            double dSeekPercentage = static_cast<double>(m_nDecodePositionMS) / dLengthMS;
+            double dSeekPercentage = static_cast<double>(s_nDecodePositionMS) / dLengthMS;
             double dSeekBlock = static_cast<double>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_DECOMPRESS_TOTAL_BLOCKS)) * dSeekPercentage;
 
             // seek
@@ -328,7 +322,7 @@ DWORD WINAPI __stdcall CAPEWinampPlugin::DecodeThread(void * pbKillSwitch)
             s_spAPEDecompressPlay->Seek(nSeekBlock);
 
             // flush out the output module of data already in it
-            g_APEWinampPluginModule.outMod->Flush(m_nDecodePositionMS);
+            g_APEWinampPluginModule.outMod->Flush(s_nDecodePositionMS);
 
             Sleep(20);
         }
@@ -346,7 +340,7 @@ DWORD WINAPI __stdcall CAPEWinampPlugin::DecodeThread(void * pbKillSwitch)
             Sleep(10);
         }
         // write data into the output stream if there is enough room for one full sample buffer
-        else if (g_APEWinampPluginModule.outMod->CanWrite() >= (((576 * m_nScaledBytesPerSample) * static_cast<int>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_CHANNELS))) << (g_APEWinampPluginModule.dsp_isactive() ? 1 : 0)))
+        else if (g_APEWinampPluginModule.outMod->CanWrite() >= (((576 * s_nScaledBytesPerSample) * static_cast<int>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_CHANNELS))) << (g_APEWinampPluginModule.dsp_isactive() ? 1 : 0)))
         {
             // decompress the data
             int64 nBlocksDecoded = 0;
@@ -355,7 +349,7 @@ DWORD WINAPI __stdcall CAPEWinampPlugin::DecodeThread(void * pbKillSwitch)
             {
                 // get the data
                 if (s_spAPEDecompressPlay->GetData(spSampleBuffer, 576, &nBlocksDecoded, APE_NULL) != APE_ERROR_SUCCESS)
-                    throw(static_cast<intn>(APE_ERROR_UNDEFINED));
+                    APE_THROW(APE_ERROR_UNDEFINED);
             }
             catch(...)
             {
@@ -377,7 +371,7 @@ DWORD WINAPI __stdcall CAPEWinampPlugin::DecodeThread(void * pbKillSwitch)
                         _T("Please ensure that you are using the latest version of Monkey's Audio. ")
                         _T("If this error persists using the latest version of Monkey's Audio, it is likely that the file has become corrupted.\r\n\r\n")
                         _T("Use the option 'Ignore Bitstream Errors' in the plug-in settings to not recieve this warning when Monkey's Audio encounters an error while decompressing."),
-                        cErrorTime, m_spCurrentFilename.GetPtr()
+                        cErrorTime, s_spCurrentFilename.GetPtr()
                     );
 
                     MessageBoxW(g_APEWinampPluginModule.hMainWindow, cErrorMessage, L"Monkey's Audio Decompression Error", MB_OK | MB_ICONERROR);
@@ -404,19 +398,19 @@ DWORD WINAPI __stdcall CAPEWinampPlugin::DecodeThread(void * pbKillSwitch)
                 ScaleFloatBuffer(s_spAPEDecompressPlay, spSampleBuffer, long(nBlocksDecoded));
             }
 
-            int64 nBytesDecodedN = nBlocksDecoded * m_nScaledBytesPerSample * s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_CHANNELS);
+            int64 nBytesDecodedN = nBlocksDecoded * s_nScaledBytesPerSample * s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_CHANNELS);
             long nBytesDecoded = long(nBytesDecodedN);
 
             // pass the samples through the dsp if it's running
             if (g_APEWinampPluginModule.dsp_isactive())
             {
-                nBlocksDecoded = g_APEWinampPluginModule.dsp_dosamples(reinterpret_cast<short *>(spSampleBuffer.GetPtr()), static_cast<int>(nBlocksDecoded), m_nScaledBitsPerSample, static_cast<int>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_CHANNELS)), static_cast<int>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_SAMPLE_RATE)));
-                nBytesDecoded = static_cast<long>(nBlocksDecoded) * m_nScaledBytesPerSample * static_cast<long>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_CHANNELS));
+                nBlocksDecoded = g_APEWinampPluginModule.dsp_dosamples(reinterpret_cast<short *>(spSampleBuffer.GetPtr()), static_cast<int>(nBlocksDecoded), s_nScaledBitsPerSample, static_cast<int>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_CHANNELS)), static_cast<int>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_SAMPLE_RATE)));
+                nBytesDecoded = static_cast<long>(nBlocksDecoded) * s_nScaledBytesPerSample * static_cast<long>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_CHANNELS));
             }
 
             if (GetSettings()->m_bSuppressSilence)
             {
-                if (CheckBufferForSilence(spSampleBuffer, static_cast<uint32>(nBytesDecoded / m_nScaledBytesPerSample)) == false)
+                if (CheckBufferForSilence(spSampleBuffer, static_cast<uint32>(nBytesDecoded / s_nScaledBytesPerSample)) == false)
                     nSilenceMS = 0;
                 else
                     nSilenceMS += static_cast<long>(nBlocksDecoded * 1000) / static_cast<long>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_SAMPLE_RATE));
@@ -429,8 +423,8 @@ DWORD WINAPI __stdcall CAPEWinampPlugin::DecodeThread(void * pbKillSwitch)
             if (nSilenceMS < 1000)
             {
                 // add the data to the visualization
-                g_APEWinampPluginModule.SAAddPCMData(reinterpret_cast<char *>(spSampleBuffer.GetPtr()), static_cast<int>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_CHANNELS)), m_nScaledBitsPerSample, m_nDecodePositionMS);
-                g_APEWinampPluginModule.VSAAddPCMData(reinterpret_cast<char *>(spSampleBuffer.GetPtr()), static_cast<int>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_CHANNELS)), m_nScaledBitsPerSample, m_nDecodePositionMS);
+                g_APEWinampPluginModule.SAAddPCMData(reinterpret_cast<char *>(spSampleBuffer.GetPtr()), static_cast<int>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_CHANNELS)), s_nScaledBitsPerSample, s_nDecodePositionMS);
+                g_APEWinampPluginModule.VSAAddPCMData(reinterpret_cast<char *>(spSampleBuffer.GetPtr()), static_cast<int>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_CHANNELS)), s_nScaledBitsPerSample, s_nDecodePositionMS);
 
                 // write the data to the output stream
                 g_APEWinampPluginModule.outMod->Write(reinterpret_cast<char *>(spSampleBuffer.GetPtr()), nBytesDecoded);
@@ -444,7 +438,7 @@ DWORD WINAPI __stdcall CAPEWinampPlugin::DecodeThread(void * pbKillSwitch)
             g_APEWinampPluginModule.SetInfo(static_cast<int>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_DECOMPRESS_CURRENT_BITRATE)), -1, -1, bSynched);
 
             // increment the decode position
-            m_nDecodePositionMS += (static_cast<int>(nBlocksDecoded * 1000) / static_cast<int>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_SAMPLE_RATE)));
+            s_nDecodePositionMS += (static_cast<int>(nBlocksDecoded * 1000) / static_cast<int>(s_spAPEDecompressPlay->GetInfo(IAPEDecompress::APE_INFO_SAMPLE_RATE)));
         }
 
         // if it wasn't done, and there wasn't room in the output stream, just wait and try again
@@ -464,7 +458,7 @@ Returns the length of the current file in ms
 **************************************************************************************************/
 int CAPEWinampPlugin::GetFileLength()
 {
-    int nLengthMS = static_cast<int>(m_dLengthMS);
+    int nLengthMS = static_cast<int>(s_dLengthMS);
     return nLengthMS;
 }
 
@@ -473,7 +467,7 @@ Returns the output time in ms
 **************************************************************************************************/
 int CAPEWinampPlugin::GetOutputTime()
 {
-    int nRetVal = m_nDecodePositionMS + (g_APEWinampPluginModule.outMod->GetOutputTime() - g_APEWinampPluginModule.outMod->GetWrittenTime());
+    int nRetVal = s_nDecodePositionMS + (g_APEWinampPluginModule.outMod->GetOutputTime() - g_APEWinampPluginModule.outMod->GetWrittenTime());
     return nRetVal;
 }
 
@@ -482,7 +476,7 @@ Sets the output time in ms
 **************************************************************************************************/
 void CAPEWinampPlugin::SetOutputTime(int nNewPositionMS)
 {
-    m_nSeekNeeded = nNewPositionMS;
+    s_nSeekNeeded = nNewPositionMS;
 }
 
 /**************************************************************************************************
@@ -539,12 +533,12 @@ void CAPEWinampPlugin::BuildDescriptionString(CString & strBuffer, IAPETag * pAP
     REPLACE_TOKEN_WITH_TAG_FIELD(APE_TAG_FIELD_GENRE, _T("%6"))
     REPLACE_TOKEN_WITH_TAG_FIELD(APE_TAG_FIELD_TRACK, _T("%7"))
 
-    TCHAR * p = m_spCurrentFilename.GetPtr() + _tcslen(m_spCurrentFilename.GetPtr());
-    while (*p != '\\' && p >= m_spCurrentFilename.GetPtr())
+    TCHAR * p = s_spCurrentFilename.GetPtr() + _tcslen(s_spCurrentFilename.GetPtr());
+    while (*p != '\\' && p >= s_spCurrentFilename.GetPtr())
         p--;
     strBuffer.Replace(_T("%8"), ++p);
 
-    strBuffer.Replace(_T("%9"), m_spCurrentFilename.GetPtr());
+    strBuffer.Replace(_T("%9"), s_spCurrentFilename.GetPtr());
 }
 
 /**************************************************************************************************
@@ -558,7 +552,7 @@ void CAPEWinampPlugin::GetFileInformation(char * pFilename, char * pTitle, int *
     {
         // currently playing file
         spAPEDecompress.Assign(s_spAPEDecompressPlay, false, false);
-        strFilename = m_spCurrentFilename;
+        strFilename = s_spCurrentFilename;
     }
     else
     {
@@ -615,7 +609,7 @@ Pause
 **************************************************************************************************/
 void CAPEWinampPlugin::Pause()
 {
-    m_nPaused = 1;
+    s_nPaused = 1;
     g_APEWinampPluginModule.outMod->Pause(1);
 }
 
@@ -624,16 +618,16 @@ Unpause
 **************************************************************************************************/
 void CAPEWinampPlugin::Unpause()
 {
-    m_nPaused = 0;
+    s_nPaused = 0;
     g_APEWinampPluginModule.outMod->Pause(0);
 }
 
 /**************************************************************************************************
-Checks to see if it is currently m_nPaused
+Checks to see if it is currently s_nPaused
 **************************************************************************************************/
 int CAPEWinampPlugin::IsPaused()
 {
-    return m_nPaused;
+    return s_nPaused;
 }
 
 /**************************************************************************************************
@@ -671,7 +665,7 @@ Get the settings
 **************************************************************************************************/
 CWinampSettingsDlg * CAPEWinampPlugin::GetSettings()
 {
-    return &CAPEWinampPlugin::m_WinampSettingsDlg;
+    return &CAPEWinampPlugin::s_WinampSettingsDlg;
 }
 
 /**************************************************************************************************
@@ -680,7 +674,7 @@ Extended info
 // timer for destruction (since Winamp doesn't let us know when it finishes, we just have to use a timer)
 void CAPEWinampPlugin::KillMediaTimer()
 {
-    CSingleLock Lock(&CAPEWinampPlugin::GetLock());
+    std::lock_guard<std::mutex> Lock(CAPEWinampPlugin::s_Lock);
     if (CAPEWinampPlugin::s_hTimer != APE_NULL)
     {
         BOOL bResult = DeleteTimerQueueTimer(APE_NULL, CAPEWinampPlugin::s_hTimer, APE_NULL);
@@ -704,7 +698,7 @@ void CAPEWinampPlugin::KillMediaTimer()
 void CALLBACK CAPEWinampPlugin::TimerProc(void *, BOOLEAN)
 {
     // check if the timer has already been deleted and don't run in that case
-    CSingleLock Lock(&CAPEWinampPlugin::GetLock());
+    std::lock_guard<std::mutex> Lock(CAPEWinampPlugin::s_Lock);
     if (CAPEWinampPlugin::s_hTimer != APE_NULL)
     {
         CAPEWinampPlugin::s_spAPEDecompressExtendedFileInfo.Delete();
@@ -714,14 +708,14 @@ void CALLBACK CAPEWinampPlugin::TimerProc(void *, BOOLEAN)
 
 void CAPEWinampPlugin::UnloadFileAfterDelay()
 {
-    CSingleLock Lock(&CAPEWinampPlugin::GetLock());
+    std::lock_guard<std::mutex> Lock(CAPEWinampPlugin::s_Lock);
     KillMediaTimer();
     CreateTimerQueueTimer(&CAPEWinampPlugin::s_hTimer, APE_NULL, static_cast<WAITORTIMERCALLBACK>(TimerProc), APE_NULL, 3000, 0, WT_EXECUTEINTIMERTHREAD);
 }
 
 int CAPEWinampPlugin::winampGetExtendedFileInfo(extendedFileInfoStruct & Info)
 {
-    CSingleLock Lock(&GetLock());
+    std::lock_guard<std::mutex> Lock(CAPEWinampPlugin::s_Lock);
     KillMediaTimer(); // stop the cleanup timer (or else it can run while we're working)
 
     // on startup, type is queried for
@@ -868,7 +862,7 @@ int CAPEWinampPlugin::winampGetExtendedFileInfo(extendedFileInfoStruct & Info)
 
 int CAPEWinampPlugin::winampSetExtendedFileInfo(const char * filename, const char * metadata, char * val)
 {
-    CSingleLock Lock(&GetLock());
+    std::lock_guard<std::mutex> Lock(CAPEWinampPlugin::s_Lock);
 
     // load the file
     CSmartPtr<str_utfn> spUTFN(CAPECharacterHelper::GetUTFNFromANSI(filename), true);
@@ -914,7 +908,7 @@ int CAPEWinampPlugin::winampSetExtendedFileInfo(const char * filename, const cha
 
 int CAPEWinampPlugin::winampWriteExtendedFileInfo(void)
 {
-    CSingleLock Lock(&CAPEWinampPlugin::GetLock());
+    std::lock_guard<std::mutex> Lock(CAPEWinampPlugin::s_Lock);
 
     int nResult = 0;
     if (s_spAPEDecompressExtendedFileInfo != APE_NULL)

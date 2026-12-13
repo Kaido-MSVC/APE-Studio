@@ -29,16 +29,6 @@ using namespace APE;
 #define APE_MODE_TAG_DUMP               (8)
 #define APE_MODE_UNDEFINED              (-1)
 
-// global variables (we get Clang warnings if the variable is just global, but this works around that)
-// then if we make the variable static we get warnings during XP compile so we use a pointer
-static CAPEDuration & GetProcessingDuration()
-{
-    static CAPEDuration * s_pProcessingDuration = APE_NULL;
-    if (s_pProcessingDuration == APE_NULL)
-        s_pProcessingDuration = new CAPEDuration;
-    return *s_pProcessingDuration;
-}
-
 /**************************************************************************************************
 Check a file for existence
 **************************************************************************************************/
@@ -79,7 +69,6 @@ static bool FileExists(const str_utfn * pFilename)
     return true;
 #endif
 }
-
 
 /**************************************************************************************************
 Data holder for the arguments so we always have the argument count
@@ -312,11 +301,15 @@ Progress callback
 class CConsoleProgressCallback : public IAPEProgressCallback
 {
 public:
+    CConsoleProgressCallback()
+    {
+    }
+
     void Progress(int nPercentageDone) APE_OVERRIDE
     {
         // calculate the progress
         double dProgress = nPercentageDone / 1.e5;                                                    // [0...1]
-        double dElapsed = GetProcessingDuration().GetElapsedSeconds();                                   // seconds
+        double dElapsed = m_Duration.GetElapsedSeconds();                                             // seconds
         double dRemaining = (nPercentageDone > 0) ? dElapsed * ((1.0 / dProgress) - 1.0) : 0;         // seconds
 
         // output the progress
@@ -338,10 +331,10 @@ public:
     {
         return APE_KILL_FLAG_CONTINUE;
     }
-};
 
-static CConsoleProgressCallback s_Callback;
-static CAPEProgressCallbackInfo s_CallbackInfo = { &s_Callback, APE_NULL, APE_NULL, APE_NULL };
+protected:
+    CAPEDuration m_Duration;
+};
 
 /**************************************************************************************************
 CtrlHandler callback
@@ -383,7 +376,7 @@ static int Tag(const str_utfn * pFilename, const str_utfn * pTagString)
     try
     {
         spAPEDecompress.Assign(CreateIAPEDecompress(pFilename, &nFunctionRetVal, false, true, false));
-        if (spAPEDecompress == APE_NULL || nFunctionRetVal != APE_ERROR_SUCCESS) throw(static_cast<intn>(nFunctionRetVal));
+        if (spAPEDecompress == APE_NULL || nFunctionRetVal != APE_ERROR_SUCCESS) APE_THROW(nFunctionRetVal);
 
         // get the input format
         APE::IAPETag * pTag = APE_NULL;
@@ -477,7 +470,7 @@ static int RemoveTags(const str_utfn * pFilename)
     try
     {
         spAPEDecompress.Assign(CreateIAPEDecompress(pFilename, &nFunctionRetVal, false, true, false));
-        if (spAPEDecompress == APE_NULL || nFunctionRetVal != APE_ERROR_SUCCESS) throw(static_cast<intn>(nFunctionRetVal));
+        if (spAPEDecompress == APE_NULL || nFunctionRetVal != APE_ERROR_SUCCESS) APE_THROW(nFunctionRetVal);
 
         // get the input format
         APE::IAPETag * pTag = spAPEDecompress->GetTag();
@@ -511,12 +504,12 @@ static int ConvertTagsToLegacy(const str_utfn * pFilename)
     try
     {
         spAPEDecompress.Assign(CreateIAPEDecompress(pFilename, &nFunctionRetVal, false, true, false));
-        if (spAPEDecompress == APE_NULL || nFunctionRetVal != APE_ERROR_SUCCESS) throw(static_cast<intn>(nFunctionRetVal));
+        if (spAPEDecompress == APE_NULL || nFunctionRetVal != APE_ERROR_SUCCESS) APE_THROW(nFunctionRetVal);
 
         // get the input format
         APE::IAPETag * pTag = spAPEDecompress->GetTag();
         if (pTag == APE_NULL)
-            throw(static_cast<intn>(APE_ERROR_UNDEFINED));
+            APE_THROW(APE_ERROR_UNDEFINED);
 
         if (pTag->GetHasID3Tag())
         {
@@ -550,12 +543,12 @@ static int TagDump(const str_utfn * pFilename)
     try
     {
         spAPEDecompress.Assign(CreateIAPEDecompress(pFilename, &nFunctionRetVal, false, true, false));
-        if (spAPEDecompress == APE_NULL || nFunctionRetVal != APE_ERROR_SUCCESS) throw(static_cast<intn>(nFunctionRetVal));
+        if (spAPEDecompress == APE_NULL || nFunctionRetVal != APE_ERROR_SUCCESS) APE_THROW(nFunctionRetVal);
 
         // get the input format
         APE::IAPETag * pTag = spAPEDecompress->GetTag();
         if (pTag == APE_NULL)
-            throw(static_cast<intn>(APE_ERROR_UNDEFINED));
+            APE_THROW(APE_ERROR_UNDEFINED);
 
         // dump tag
         str_utfn cTag[4096];
@@ -634,6 +627,10 @@ int _tmain(int argc, TCHAR * argv[])
         (void)_setmode(_fileno(stderr), _O_U16TEXT);
     #endif
 
+    // create callbacks
+    CConsoleProgressCallback Callback;
+    CAPEProgressCallbackInfo CallbackInfo = { &Callback, APE_NULL, APE_NULL, APE_NULL };
+
     // arguments
     CArguments Arguments(argc, argv);
 
@@ -686,7 +683,7 @@ int _tmain(int argc, TCHAR * argv[])
     }
 
     // set the initial tick count
-    GetProcessingDuration().Reset();
+    CAPEDuration Duration;
 
     // process
 #ifdef APE_SUPPORT_COMPRESS
@@ -701,7 +698,7 @@ int _tmain(int argc, TCHAR * argv[])
         HandleAuto(spInputFilename, spOutputFilename, true);
 
         // compress
-        nRetVal = CompressFileW(spInputFilename, spOutputFilename, nCompressionLevel, &s_CallbackInfo, nThreads, APE_NULL, bReadFullInput);
+        nRetVal = CompressFileW(spInputFilename, spOutputFilename, nCompressionLevel, &CallbackInfo, nThreads, APE_NULL, bReadFullInput);
 
         // tag
         if ((nRetVal == APE_ERROR_SUCCESS) && (spTagSwitch != APE_NULL))
@@ -722,22 +719,22 @@ int _tmain(int argc, TCHAR * argv[])
         HandleAuto(spInputFilename, spOutputFilename, false);
 
         // decompress
-        nRetVal = DecompressFileW(spInputFilename, spOutputFilename, &s_CallbackInfo, nThreads);
+        nRetVal = DecompressFileW(spInputFilename, spOutputFilename, &CallbackInfo, nThreads);
     }
     else if (nMode == APE_MODE_VERIFY)
     {
         fwprintf(stderr, L"Verifying...\n");
-        nRetVal = VerifyFileW(spInputFilename, &s_CallbackInfo, true, nThreads);
+        nRetVal = VerifyFileW(spInputFilename, &CallbackInfo, true, nThreads);
     }
     else if (nMode == APE_MODE_VERIFY_FULL)
     {
         fwprintf(stderr, L"Full verifying...\n");
-        nRetVal = VerifyFileW(spInputFilename, &s_CallbackInfo, false, nThreads);
+        nRetVal = VerifyFileW(spInputFilename, &CallbackInfo, false, nThreads);
     }
     else if (nMode == APE_MODE_CONVERT)
     {
         fwprintf(stderr, L"Converting...\n");
-        nRetVal = ConvertFileW(spInputFilename, spOutputFilename, nCompressionLevel, &s_CallbackInfo, nThreads);
+        nRetVal = ConvertFileW(spInputFilename, spOutputFilename, nCompressionLevel, &CallbackInfo, nThreads);
     }
     else if (nMode == APE_MODE_TAG)
     {

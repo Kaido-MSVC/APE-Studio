@@ -36,7 +36,7 @@ unsigned __int32 g_nInitialTickCount;
 /***************************************************************************************
 Progress callback
 ***************************************************************************************/
-void CALLBACK ProgressCallback(int nPercentageDone)
+void CALLBACK ProgressCallback(void *, int nPercentageDone)
 {
     double dProgress = double(nPercentageDone) / 1000;
     double dElapsedMS = (GetTickCount() - g_nInitialTickCount);
@@ -48,7 +48,7 @@ void CALLBACK ProgressCallback(int nPercentageDone)
 /***************************************************************************************
 Main (the main function)
 ***************************************************************************************/
-int main(int argc, char* argv[])
+int main(int argc, char * argv[])
 {
     ///////////////////////////////////////////////////////////////////////////////
     // error check the command line parameters
@@ -63,10 +63,10 @@ int main(int argc, char* argv[])
     ///////////////////////////////////////////////////////////////////////////////
     // variable declares
     ///////////////////////////////////////////////////////////////////////////////
-    int nPercentageDone = 0;        //the percentage done... continually updated by the decoder
-    int nKillFlag = 0;                //the kill flag for controlling the decoder
-    int nRetVal = 0;                //generic holder for return values
-    char * pFilename = argv[1];        //the file to open
+    int nPercentageDone = 0;        // the percentage done... continually updated by the decoder
+    int nKillFlag = 0;              // the kill flag for controlling the decoder
+    int nRetVal = 0;                // generic holder for return values
+    char * pFilename = argv[1];     // the file to open
 
     ///////////////////////////////////////////////////////////////////////////////
     // attempt to verify the file
@@ -76,8 +76,12 @@ int main(int argc, char* argv[])
     g_nInitialTickCount = GetTickCount();
     printf("Verifying '%s'...\n", pFilename);
 
+    // create the progress callback
+    APE::CAPEProgressCallbackInfo Callback = { 0 };
+    Callback.m_ProgressCallback = ProgressCallback;
+
     // do the verify (call unmac.dll)
-    nRetVal = VerifyFile(pFilename, &nPercentageDone, ProgressCallback, &nKillFlag);
+    nRetVal = VerifyFile(pFilename, &Callback, &nKillFlag);
 
     // process the return value
     if (nRetVal == 0)

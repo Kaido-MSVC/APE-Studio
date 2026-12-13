@@ -82,7 +82,7 @@ uint32 CUnBitArrayOld::DecodeValueRiceUnsigned(uint32 k)
     {
         m_nCurrentBitIndex++;
         if (m_nCurrentBitIndex >= m_nBits)
-            throw(static_cast<intn>(APE_ERROR_INVALID_INPUT_FILE));
+            APE_THROW(APE_ERROR_INVALID_INPUT_FILE);
     }
     m_nCurrentBitIndex++;
 
@@ -192,7 +192,7 @@ void CUnBitArrayOld::GenerateArrayOld(int * pOutputArray, uint32 nNumberOfElemen
         {
             m_nCurrentBitIndex++;
             if (m_nCurrentBitIndex >= m_nBits)
-                throw(static_cast<intn>(APE_ERROR_INVALID_INPUT_FILE));
+                APE_THROW(APE_ERROR_INVALID_INPUT_FILE);
         }
         m_nCurrentBitIndex++;
 
@@ -424,7 +424,7 @@ uint32 CUnBitArray3891To3989::RangeDecodeFastWithUpdate(int nShift)
         if (m_RangeCoderInfo.range == 0)
         {
             ASSERT(false);
-            throw(static_cast<intn>(APE_ERROR_UNDEFINED));
+            APE_THROW(APE_ERROR_UNDEFINED);
         }
 
         // read byte and update range
@@ -440,7 +440,7 @@ uint32 CUnBitArray3891To3989::RangeDecodeFastWithUpdate(int nShift)
     if (m_RangeCoderInfo.range == 0)
     {
         ASSERT(false);
-        throw(static_cast<intn>(APE_ERROR_UNDEFINED));
+        APE_THROW(APE_ERROR_UNDEFINED);
     }
 
     // get the result
@@ -456,7 +456,7 @@ int64 CUnBitArray3891To3989::DecodeValueRange(UNBIT_ARRAY_STATE & BitArrayState)
     // decode
     const uint32 nRangeTotal = RangeDecodeFast(APE_BITARRAY_RANGE_OVERFLOW_SHIFT);
     if (nRangeTotal >= 65536)
-        throw(static_cast<intn>(APE_ERROR_INVALID_INPUT_FILE));
+        APE_THROW(APE_ERROR_INVALID_INPUT_FILE);
 
     // lookup the symbol from lookup table
     uint32 nOverflow = m_spRangeTable->Get(nRangeTotal);

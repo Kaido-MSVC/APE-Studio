@@ -59,7 +59,7 @@ int main(int argc, char * argv[])
 
     // start the encoder
     int nRetVal = pAPECompress->Start(cOutputFile, &wfeAudioFormat, false, nAudioBytes,
-        APE_COMPRESSION_LEVEL_HIGH, NULL, CREATE_WAV_HEADER_ON_DECOMPRESSION);
+        APE_COMPRESSION_LEVEL_HIGH, NULL, APE_CREATE_WAV_HEADER_ON_DECOMPRESSION);
 
     if (nRetVal != 0)
     {

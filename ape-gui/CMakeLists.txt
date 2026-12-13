@@ -9,10 +9,26 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/slint-ui/slint.git
     GIT_TAG v1.19.1
     GIT_SHALLOW TRUE
-    SOURCE_SUBDIR api/cpp
+    # 先取得原始碼，套用專案鎖定檔後再載入 C++ 建置。
+    SOURCE_SUBDIR ape-studio-populate-only
     SYSTEM   # Slint 標頭視為外部標頭，避免 /W4 警告淹沒自有程式碼
 )
 FetchContent_MakeAvailable(Slint)
+set(ape_slint_lock "${PROJECT_SOURCE_DIR}/third_party/slint/Cargo.lock")
+if(FETCHCONTENT_SOURCE_DIR_SLINT)
+    file(SHA256 "${ape_slint_lock}" ape_slint_lock_hash)
+    file(SHA256 "${slint_SOURCE_DIR}/Cargo.lock" slint_lock_hash)
+    if(NOT slint_lock_hash STREQUAL ape_slint_lock_hash)
+        message(FATAL_ERROR "指定的 Slint 原始碼未使用 APE Studio 的 Cargo.lock。")
+    endif()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${ape_slint_lock}" "${slint_SOURCE_DIR}/Cargo.lock")
+else()
+    configure_file("${ape_slint_lock}" "${slint_SOURCE_DIR}/Cargo.lock" COPYONLY)
+endif()
+add_subdirectory("${slint_SOURCE_DIR}/api/cpp" "${slint_BINARY_DIR}" SYSTEM)
+set_property(TARGET slint_cpp slint-compiler APPEND PROPERTY
+    INTERFACE_CORROSION_CARGO_FLAGS --locked)
 
 set(APE_GUI_SOURCES
     src/main.cpp
