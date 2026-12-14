@@ -52,16 +52,42 @@
 
 **保留**：
 
-- 正式發布產物：`dist/` 的 1.0.0 ZIP、MSI、`SHA256SUMS.txt`（核對 OK），以及 `dist/stage`（`msi-test.ps1` 逐檔比對用）、`dist/logs`、`dist/msi-test`（32 個 MSI 詳細記錄）。
+- 正式發布產物：`dist/` 的 1.0.0 ZIP、MSI、`SHA256SUMS.txt`（核對 OK），以及 `dist/logs`、`dist/msi-test`（32 個 MSI 詳細記錄）。`dist/stage` 與編譯快取於下一節的維護清理中刪除。
 - 歷史正式產物：`dist/previous/0.1.0`、`0.1.1` 的 ZIP、MSI 與 SHA256SUMS（核對無差異）及其 MSI 測試記錄，作為之後升級測試的舊版。
-- 必要的編譯快取：`out/build/release`（含 Slint／Skia 建置，重建成本最高）、`out/build/asan`、`out/build/release-cli`。
+- 編譯快取 `out/build/release`、`asan`、`release-cli` 此時保留，於下一節依使用者指示刪除。
 - 驗收證據：`out/p0-validation`～`out/p6-validation` 的紀錄、`out/dependency-validation`、`out/p1-fixtures`（離線 CTest 需要的歷史 APE 樣本）、`out/gui-acceptance`。
 - 原始碼、規格、授權文件與 Git 歷史。
 
-**未處理，留待使用者決定**：專案根目錄的 `APE-Studio-0.1.0-d9bcafd.bundle`、`APE-Studio-0.1.1-fc5e6b3.bundle`（兩個提交都已在遠端 main 的歷史中）與 `APE-Studio-0.1.0-dist.zip`（與 `dist/previous/0.1.0` 相同的備份）。這三個是使用者先前建立的備份，不屬於建置產物，因此不刪除。
+專案根目錄的三個備份當時留待使用者決定，已於下一節的維護清理中確認後刪除。
+
+## 維護清理（2026-12-14 22:25，使用者指示）
+
+不重新建置、不更新套件、不修改產品功能。刪除前先確認備份已有完整保存來源：
+
+| 備份 | 核對結果 |
+|---|---|
+| `APE-Studio-0.1.0-d9bcafd.bundle` | `git bundle verify`：記錄完整歷史；唯一的 head `d9bcafd` 已在本機與遠端 `origin/main` 的歷史中 |
+| `APE-Studio-0.1.1-fc5e6b3.bundle` | 同上；head `fc5e6b3` 已在 `origin/main` 的歷史中（`v0.1.1` 標籤亦在遠端） |
+| `APE-Studio-0.1.0-dist.zip` | 只含 5 個檔案（0.1.0 的三個 MSI、ZIP、SHA256SUMS.txt），逐檔 SHA-256 與 `dist/previous/0.1.0` 相同 |
+
+| 指標 | 清理前 | 清理後 | 差異 |
+|---|---:|---:|---:|
+| 專案資料夾檔案數（含 `.git`） | 19,225 | 2,656 | −16,569 |
+| 目錄數 | 5,513 | 394 | −5,119 |
+| 檔案總大小 | 3.85 GiB | 275.5 MiB | −3.58 GiB（3,840,466,059 位元組） |
+| D: 可用空間 | 81.70 GiB | 85.22 GiB | +3.52 GiB（3,782,365,184 位元組） |
+
+兩次清理合計：檔案 38,905 → 2,656、目錄 12,699 → 394、專案容量 10.19 GiB → 275.5 MiB，D: 可用空間合計增加 9.71 GiB。紀錄：`out/p6-validation/maintenance-cleanup-before.json`、`maintenance-cleanup-after.json`、`maintenance-cleanup-removed.txt`。
+
+**已刪除**：上述三個備份；編譯快取 `out/build/release`（3.3 GB，含 Slint／Skia）、`out/build/asan`、`out/build/release-cli`（`out/build` 已不存在）；`out/dependency-validation/MAC-13.61`（SDK 解壓副本，原始封存檔 `MAC_1361_SDK.zip` 與紀錄保留）與 `candidate-licenses`（授權收集器的暫存清單）；`out/gui-acceptance`（可用 `tests/make-gui-acceptance.ps1` 重新產生）；`dist/stage`（與正式 ZIP 內容相同）。
+
+**保留**：`dist/` 的 1.0.0 正式產物（SHA256SUMS 核對 OK）、`dist/previous/0.1.0`、`0.1.1` 的歷史 MSI／ZIP（核對無差異）、`dist/logs`、`dist/msi-test`；`out/p0-validation`～`out/p6-validation` 與 `out/dependency-validation` 的紀錄、`out/p1-fixtures`；原始碼、Git 歷史、規格、建置與封裝腳本、授權文件。`third_party/MAC_SDK/Shared/32`、`64` 是官方 SDK 附的預建 DLL，不是本專案的建置產物，保留。
+
+**重建方式**：編譯快取已刪除，下次建置會重新下載與編譯 Slint／Skia，耗時較長。`build.cmd release` 後即可執行 CTest（首次須 `pwsh -File tests/p1-tests.ps1 -FetchLegacy`，或沿用 `out/p1-fixtures`）。要對已發布的 1.0.0 MSI 重跑 `msi-test.ps1`，先把正式 ZIP 解壓到 `dist\stage\`（ZIP 內含 `APE-Studio-1.0.0-win-x64` 資料夾），並以 `package.ps1 -RollbackTest -Out dist\upgrade-test\rollback` 重新產生故障回復測試 MSI（需先建置）。
 
 ## 維護階段
 
 - 功能凍結結束，1.0.0 為維護基準。後續修正依開發路線圖的 DEFERRED 項目與 P4／P5 剩餘風險表重新評估。
+- 編譯快取已清除；下一版需完整重新建置。
 - 下一版封裝前，把 `dist/` 的 1.0.0 產物移到 `dist/previous/1.0.0/` 作為升級測試的舊版，並在 `msi-test.ps1` 加入 1.0.0 → 新版的升級與降版阻擋。
 - 追蹤項目：RustSec 停止維護提示（`chrono`、`paste`、`pin-utils`）、Slint 後續修正版、未簽章的發行者提示、Windows 10 支援（需另外驗收）。
