@@ -1,5 +1,8 @@
 #include "win32_dialogs.h"
 
+#include "ape/core.h"
+#include "ape/i18n.h"
+
 #include <shellapi.h>
 #include <shobjidl.h>
 #include <wrl/client.h>
@@ -87,6 +90,13 @@ DWORD read_personalize_value(const wchar_t* name, DWORD fallback)
 }
 
 } // namespace
+
+std::vector<FileFilter> input_filters(ape::InputKind kind)
+{
+    return {{ape::from_utf8(ape::tr(kind == ape::InputKind::audio ? "Audio files" : "Monkey's Audio files")),
+             ape::input_filter_pattern(kind)},
+            {ape::from_utf8(ape::tr("All files")), L"*.*"}};
+}
 
 std::vector<std::filesystem::path> pick_files(HWND owner, const std::filesystem::path& initial_folder,
                                               const std::vector<FileFilter>& filters)

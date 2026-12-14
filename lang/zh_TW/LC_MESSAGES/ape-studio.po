@@ -1260,3 +1260,9 @@ msgstr "標籤已儲存，但無法移除原始備份"
 
 msgid "The temporary data could not be removed"
 msgstr "無法移除暫存資料"
+
+msgid "Scanning input folders…"
+msgstr "正在掃描輸入資料夾…"
+
+msgid "Discard unsaved tag changes?"
+msgstr "要捨棄尚未儲存的標籤修改嗎？"

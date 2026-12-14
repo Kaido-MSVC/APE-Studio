@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ape/batch.h"
+
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -13,6 +15,8 @@ struct FileFilter {
     std::wstring label;    // 例如 "音訊檔案"
     std::wstring pattern;  // 例如 "*.wav;*.ape"
 };
+
+std::vector<FileFilter> input_filters(ape::InputKind kind);
 
 // 原生檔案對話方塊（IFileOpenDialog／IFileSaveDialog，規格 6.4）。必須在已 OleInitialize 的 GUI 執行緒呼叫。
 // initial_folder 為空或不存在時由系統決定。使用者取消時回傳空清單或 nullopt。

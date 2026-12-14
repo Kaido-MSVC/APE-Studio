@@ -1260,3 +1260,9 @@ msgstr "タグは保存されましたが、元のバックアップを削除で
 
 msgid "The temporary data could not be removed"
 msgstr "一時データを削除できませんでした"
+
+msgid "Scanning input folders…"
+msgstr "入力フォルダーをスキャンしています…"
+
+msgid "Discard unsaved tag changes?"
+msgstr "タグの未保存の変更を破棄しますか？"

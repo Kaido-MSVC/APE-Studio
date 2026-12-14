@@ -32,6 +32,8 @@ export global Queue {
 
     in property <[QueueItem]> items;
     in property <bool> running;
+    in property <bool> scanning;
+    out property <bool> busy: self.running || self.scanning;
     in property <bool> cancelling;
     in property <float> overall-progress;
     in property <int> done-count;

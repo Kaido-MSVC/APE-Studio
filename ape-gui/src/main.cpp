@@ -340,10 +340,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         ui->global<Settings>().set_retry_requested(true);
     });
 
-    // 關閉視窗時取消進行中的批次；背景執行緒在 QueueController 解構時結束
     ui->window().on_close_requested([&] {
-        if (queue.running())
-            ui->global<Queue>().invoke_cancel();
+        if (!tags.can_leave())
+            return slint::CloseRequestResponse::KeepWindowShown;
+        if (queue.running()) {
+            queue.cancel_and_close();
+            return slint::CloseRequestResponse::KeepWindowShown;
+        }
         return slint::CloseRequestResponse::HideWindow;
     });
 

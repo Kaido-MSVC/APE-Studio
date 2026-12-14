@@ -45,8 +45,7 @@ InfoController::InfoController(Context& context) : ctx_(context)
 {
     ctx_.ui->global<Info>().on_open_file([this] {
         if (auto file = pick_file(ctx_.hwnd(), ctx_.settings.last_tag_folder,
-                                  {{ape::from_utf8(tr("Monkey's Audio files")), L"*.ape;*.apl"},
-                                   {ape::from_utf8(tr("All files")), L"*.*"}}))
+                                  input_filters(ape::InputKind::ape_or_apl)))
             load(*file);
     });
 }

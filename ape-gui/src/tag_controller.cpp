@@ -37,11 +37,6 @@ const ape::TagField* find_field(const ape::TagInfo& info, std::string_view name)
 
 constexpr std::string_view kCueEncodings[] = {"auto", "utf8", "ansi", "cp932", "cp936", "cp949", "cp950"};
 
-std::vector<FileFilter> ape_filters()
-{
-    return {{ape::from_utf8(tr("Monkey's Audio files")), L"*.ape;*.apl"}, {ape::from_utf8(tr("All files")), L"*.*"}};
-}
-
 } // namespace
 
 TagController::TagController(Context& context) :
@@ -60,7 +55,8 @@ void TagController::wire()
     const auto& t = ctx_.ui->global<Tags>();
 
     t.on_open_file([this] {
-        if (auto file = pick_file(ctx_.hwnd(), ctx_.settings.last_tag_folder, ape_filters()))
+        if (auto file = pick_file(ctx_.hwnd(), ctx_.settings.last_tag_folder,
+                                  input_filters(ape::InputKind::ape_or_apl)))
             load(*file);
     });
     // 畫面的列號經 order_ 對應到 rows_（檔案中的順序）
@@ -226,6 +222,8 @@ void TagController::wire()
         update_dirty();
     });
     t.on_save([this] {
+        if (ctx_.ui->global<Queue>().get_running())
+            return;
         // 欄位名稱檢查在 GUI 執行緒先做（很快），寫入在背景
         std::set<std::string> names;
         for (const auto& row : rows_) {
@@ -268,7 +266,7 @@ void TagController::wire()
                 after_load_message_ = result->id3v1_removed
                     ? std::string(tr("Saved. The ID3v1 tag was removed and its fields were merged into APEv2."))
                     : std::string(tr("Saved."));
-                load(file);
+                load_document(file);
             });
         });
     });
@@ -278,16 +276,31 @@ void TagController::wire()
     });
 }
 
-void TagController::load(const fs::path& file)
+bool TagController::can_leave()
 {
-    // 儲存中不換檔（拖放與按鈕共用同一個條件），避免讀到寫到一半的檔案或把結果套到另一個檔案
     if (saving_) {
         set_message(std::string(tr("Wait until the tags have been saved.")), true);
-        return;
+        return false;
     }
+    if (!ctx_.ui->global<Tags>().get_dirty())
+        return true;
+    const auto message = ape::from_utf8(tr("Discard unsaved tag changes?"));
+    return MessageBoxW(ctx_.hwnd(), message.c_str(), L"APE Studio",
+                       MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) == IDYES;
+}
+
+void TagController::load(const fs::path& file)
+{
+    if (can_leave())
+        load_document(file);
+}
+
+void TagController::load_document(const fs::path& file)
+{
     const std::uint64_t generation = session_.open();
     const auto& t = ctx_.ui->global<Tags>();
     t.set_busy(true);
+    t.set_dirty(false);
     t.set_file(to_ss(ape::path_to_utf8(file)));
     ctx_.settings.last_tag_folder = file.parent_path();
     ctx_.save();
@@ -305,6 +318,8 @@ void TagController::load(const fs::path& file)
             if (!info) {
                 file_.clear();
                 original_ = {};
+                pending_covers_.clear();
+                pending_cuesheet_ = {};
                 rows_.clear();
                 order_.clear();
                 push_rows();

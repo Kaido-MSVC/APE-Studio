@@ -1,6 +1,6 @@
 import { Button, ComboBox, CheckBox, LineEdit, ListView, Palette } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Tags, TagRow } from "globals.slint";
+import { Tags, TagRow, Queue } from "globals.slint";
 import { Panel, PageHeader, SectionTitle, Secondary, BodyText, Notice } from "widgets.slint";
 
 // 滑鼠停留時顯示完整文字。Tooltip 的 text 屬性是 styled-text（需 @markdown），
@@ -322,7 +322,7 @@ export component TagsPage inherits VerticalLayout {
             Button {
                 text: @tr("Save");
                 primary: true;
-                enabled: Tags.loaded && Tags.dirty && !Tags.busy && !Tags.blocked;
+                enabled: Tags.loaded && Tags.dirty && !Tags.busy && !Tags.blocked && !Queue.running;
                 clicked => { Tags.save(); }
             }
         }

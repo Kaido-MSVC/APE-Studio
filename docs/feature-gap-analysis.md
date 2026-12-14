@@ -2,13 +2,19 @@
 
 盤點基準為 `698f7c1`，目標是 Windows x64 的獨立 APE 桌面工具。GUI 與 CLI 共用 C++23 `ape-core`，分別由 Slint 1.19.1 與主控台提供入口。編解碼使用官方 Monkey’s Audio SDK 13.61。這一輪閱讀實作、規格、測試及既有紀錄，只交付文件。
 
-目前狀態以 [功能矩陣](feature-matrix.tsv) 為準。P0 驗收資料保全，P1 驗收 SDK 核心，P2 補充格式、音訊規格及路徑邊界。後文標示為基準的段落保留 `698f7c1` 當時的觀察。 [P0 驗收紀錄](p0-data-preservation-verification.md) · [P1 驗收紀錄](p1-core-feature-verification.md) · [P2 驗收紀錄](p2-format-compatibility-verification.md)
+目前狀態以 [功能矩陣](feature-matrix.tsv) 為準。P0 驗收資料保全，P1 驗收 SDK 核心，P2 補充格式、音訊規格及路徑邊界，P3 處理兩端的操作對等。後文標示為基準的段落保留 `698f7c1` 當時的觀察。 [P0 驗收紀錄](p0-data-preservation-verification.md) · [P1 驗收紀錄](p1-core-feature-verification.md) · [P2 驗收紀錄](p2-format-compatibility-verification.md)
+
+## P3 後的範圍與缺口
+
+- 矩陣維持 67 項。SDK 功能涵蓋率 **31／35（88.6%）**，同分母的充分驗收率 **29／35（82.9%）**。已實作功能的驗收覆蓋率由 **45／58（77.6%）** 增為 **49／58（84.5%）**，補齊 U05、U06、U16、S02 的相應驗收證據。
+- GUI／CLI 共用輸入掃描，並在 Windows 11 實際驗證檔案／資料夾拖放、原生選擇器、取消與資料保全。已在 125% Slint 縮放下實際操作，跨螢幕 Windows DPI 切換及升級設定仍待驗。 [P3 驗收紀錄](p3-gui-cli-verification.md)
+- D03、D05 的封裝與安裝驗收列入 P5。stdin、CUE 轉 APL 及任意二進位標籤編輯維持延後。
 
 ## P2 後的範圍與缺口
 
 - SDK 功能涵蓋率為 **31／35（88.6%）**，同一分母的充分驗收率為 **29／35（82.9%）**，已實作功能的驗收覆蓋率為 **45／58（77.6%）**。矩陣維持 67 項。A24 高聲道代表、U11 路徑與 U15 平行上限具充分驗收證據。
 - MISSING 仍有四項。A11 的 stdin 為 P1 選用項目，延後。A12–A14 的自訂 PCM／I/O、任意區段擷取與二進位 stdout 維持延後。
-- PARTIAL 有五項。T09 任意二進位欄位的前端編輯延後。U06、S02 已有混合格式遞迴與重複缺檔回歸，GUI 標籤／資訊對話方塊及權限受限子資料夾仍有驗收缺口。D03、D05 的 MSI 與交付驗證屬 P3。
+- PARTIAL 有五項。T09 任意二進位欄位的前端編輯延後。U06、S02 已有混合格式遞迴與重複缺檔回歸，GUI 標籤／資訊對話方塊及權限受限子資料夾仍有驗收缺口。D03、D05 的 MSI 與交付驗證當時尚未完成，現列入 P5。
 - 已驗真實 3.98、代表 PCM 子型、短音訊、長路徑、UNC 與大於 4 GiB 的 RF64／W64。A25 仍待壓縮後的 APE 檔本身跨 2／4 GiB 驗收。U16 的巢狀輸出已有證據，權限受限子資料夾仍待實測。 [CLI 格式表](cli.md#格式實測範圍) · [開發路線圖](development-roadmap.md)
 
 ## 基準結論
@@ -49,6 +55,7 @@ SDK 分母包含本次盤點適用的檔案 API、容器及相容性邊界、讀
 | `R` | [0.1.1 發布驗證](release-verification.md)，屬歷史產物與歷史回歸。 |
 | `M` | [階段 C 人工驗收清單](manual-acceptance.md)，列操作及預期。單獨出現時不等同已執行。 |
 | `P1` | [P1 驗收紀錄](p1-core-feature-verification.md)，含 `p1_core_features`、GUI／CLI 與 ASan 的代表回歸證據。 |
+| `P3` | [P3 驗收紀錄](p3-gui-cli-verification.md)，含前端對照、原生 GUI 操作及受限子資料夾回歸。 |
 | `P2` | [P2 驗收紀錄](p2-format-compatibility-verification.md)，含 `p2_format_compatibility` 及 >4 GiB 容器全檔往返。 |
 
 矩陣中省略目錄的 SDK 標頭或實作均能在 `third_party/MAC_SDK/Source/MACLib`、`Source/Shared` 或 `Source/Console` 對照。官方範例以 `third_party/MAC_SDK/Compress`、`Decompress`、`Analyze` 為根。本次採用原始碼與繼承的驗收證據，未重新編譯、執行程式測試或安裝候選版。外部審查的歷史發現先與 `a390238`、現行原始碼及 `S` 對照。來源別名、GUI 未修改標籤、背景操作跨文件、CLI tag 取消及 WIC 縮圖等歷史問題已有處理與回歸證據，現況以基準程式碼為準。

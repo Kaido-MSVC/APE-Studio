@@ -1,6 +1,6 @@
 import { Button, ComboBox, CheckBox, LineEdit, ListView, ProgressIndicator } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Queue, JobMode, ItemState, QueueItem } from "globals.slint";
+import { Queue, JobMode, ItemState, QueueItem, Tags } from "globals.slint";
 import { Panel, PageHeader, SectionTitle, Secondary, BodyText, StateBadge, ProgressLine, Notice } from "widgets.slint";
 
 component ModeButton inherits Button {
@@ -10,7 +10,7 @@ component ModeButton inherits Button {
     primary: Queue.mode == root.value;
     accessible-checkable: true;
     accessible-checked: Queue.mode == root.value;
-    enabled: !Queue.running;
+    enabled: !Queue.busy;
     clicked => {
         Queue.mode = root.value;
         Queue.options-changed();
@@ -19,7 +19,7 @@ component ModeButton inherits Button {
 
 component StartButton inherits Button {
     primary: true;
-    enabled: Queue.total-count > 0 && (!Queue.custom-output || Queue.output-folder != "" || Queue.mode == JobMode.verify);
+    enabled: !Queue.busy && !Tags.busy && Queue.total-count > 0 && (!Queue.custom-output || Queue.output-folder != "" || Queue.mode == JobMode.verify);
     clicked => { Queue.start(); }
 }
 
@@ -43,13 +43,19 @@ component QueueRow inherits Rectangle {
     accessible-action-default => { Queue.toggle-select(root.index); }
 
     touch := TouchArea {
-        enabled: !Queue.running;
+        enabled: !Queue.busy;
         clicked => { Queue.toggle-select(root.index); }
     }
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
         spacing: 12px;
+        CheckBox {
+            accessible-label: root.item.name;
+            checked: root.item.selected;
+            enabled: !Queue.busy;
+            toggled => { Queue.toggle-select(root.index); }
+        }
         VerticalLayout {
             alignment: center;
             spacing: 4px;
@@ -121,7 +127,7 @@ export component QueuePage inherits VerticalLayout {
                     ComboBox {
                         model: [@tr("Fast"), @tr("Normal"), @tr("High"), @tr("Extra High"), @tr("Insane")];
                         current-index <=> Queue.level;
-                        enabled: !Queue.running;
+                        enabled: !Queue.busy;
                         selected => { Queue.options-changed(); }
                     }
                 }
@@ -131,7 +137,7 @@ export component QueuePage inherits VerticalLayout {
                     ComboBox {
                         model: [@tr("Quick (MD5)"), @tr("Full decode")];
                         current-index <=> Queue.verify-mode;
-                        enabled: !Queue.running;
+                        enabled: !Queue.busy;
                         selected => { Queue.options-changed(); }
                     }
                 }
@@ -141,7 +147,7 @@ export component QueuePage inherits VerticalLayout {
                     ComboBox {
                         model: [@tr("Stop and report"), @tr("Skip"), @tr("Rename with a number"), @tr("Overwrite")];
                         current-index <=> Queue.overwrite;
-                        enabled: !Queue.running;
+                        enabled: !Queue.busy;
                         selected => { Queue.options-changed(); }
                     }
                 }
@@ -156,7 +162,7 @@ export component QueuePage inherits VerticalLayout {
                         width: 220px;
                         model: [@tr("Next to each source file"), @tr("A folder I choose")];
                         current-index: Queue.custom-output ? 1 : 0;
-                        enabled: !Queue.running;
+                        enabled: !Queue.busy;
                         selected => {
                             Queue.custom-output = self.current-index == 1;
                             Queue.options-changed();
@@ -170,7 +176,7 @@ export component QueuePage inherits VerticalLayout {
                     }
                     if Queue.custom-output: Button {
                         text: @tr("Browse…");
-                        enabled: !Queue.running;
+                        enabled: !Queue.busy;
                         clicked => { Queue.choose-output(); }
                     }
                     if !Queue.custom-output: Rectangle { horizontal-stretch: 1; }
@@ -191,20 +197,20 @@ export component QueuePage inherits VerticalLayout {
                     text: @tr("Add files…");
                     icon: @image-url("icons/file-add.svg");
                     colorize-icon: true;
-                    enabled: !Queue.running;
+                    enabled: !Queue.busy;
                     clicked => { Queue.add-files(); }
                 }
                 Button {
                     text: @tr("Add folder…");
                     icon: @image-url("icons/folder-add.svg");
                     colorize-icon: true;
-                    enabled: !Queue.running;
+                    enabled: !Queue.busy;
                     clicked => { Queue.add-folder(); }
                 }
                 CheckBox {
                     text: @tr("Include subfolders");
                     checked <=> Queue.recursive;
-                    enabled: !Queue.running;
+                    enabled: !Queue.busy;
                     toggled => { Queue.options-changed(); }
                 }
                 Rectangle { horizontal-stretch: 1; }
@@ -212,14 +218,14 @@ export component QueuePage inherits VerticalLayout {
                     text: @tr("Remove selected");
                     icon: @image-url("icons/remove.svg");
                     colorize-icon: true;
-                    enabled: !Queue.running && Queue.total-count > 0;
+                    enabled: !Queue.busy && Queue.total-count > 0;
                     clicked => { Queue.remove-selected(); }
                 }
                 Button {
                     text: @tr("Clear");
                     icon: @image-url("icons/clear.svg");
                     colorize-icon: true;
-                    enabled: !Queue.running && Queue.total-count > 0;
+                    enabled: !Queue.busy && Queue.total-count > 0;
                     clicked => { Queue.clear(); }
                 }
             }
@@ -301,7 +307,7 @@ export component QueuePage inherits VerticalLayout {
                 text: @tr("Open output folder");
                 icon: @image-url("icons/folder-open.svg");
                 colorize-icon: true;
-                enabled: Queue.finished && !Queue.running && Queue.mode != JobMode.verify;
+                enabled: Queue.finished && !Queue.busy && Queue.mode != JobMode.verify;
                 clicked => { Queue.open-output(); }
             }
             // 兩個模式各用一個固定文字的元素：執行期間改 text 時，外層版面不會重算按鈕寬度，文字會被裁切。

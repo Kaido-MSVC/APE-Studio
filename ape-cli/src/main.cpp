@@ -227,9 +227,12 @@ std::expected<Options, UsageError> parse_options(const CommandSpec& spec, std::s
             name.resize(eq);
         }
         auto take_value = [&]() -> std::expected<std::wstring, UsageError> {
-            if (inline_value)
+            if (inline_value && !inline_value->empty())
                 return ape::from_utf8(*inline_value);
-            if (i + 1 >= args.size())
+            if (inline_value)
+                return std::unexpected(UsageError{trf("Option {} needs a value", name)});
+            if (i + 1 >= args.size() || std::wstring_view(args[i + 1]).empty() ||
+                (args[i + 1][0] == L'-' && args[i + 1][1] != L'\0'))
                 return std::unexpected(UsageError{trf("Option {} needs a value", name)});
             return std::wstring(args[++i]);
         };
@@ -250,9 +253,9 @@ std::expected<Options, UsageError> parse_options(const CommandSpec& spec, std::s
             return *number;
         };
 
-        if (name == "--json") {
+        if (name == "--json" && !inline_value) {
             options.json = true;
-        } else if (name == "-r" || name == "--recursive") {
+        } else if ((name == "-r" || name == "--recursive") && !inline_value) {
             options.recursive = true;
         } else if (spec.has_output && (name == "-o" || name == "--output")) {
             auto value = take_value();
@@ -275,7 +278,7 @@ std::expected<Options, UsageError> parse_options(const CommandSpec& spec, std::s
             if (!level)
                 return std::unexpected(UsageError{trf("Unknown compression level: {}", *value)});
             options.level = *level;
-        } else if (spec.command == Command::encode && name == "--no-import-tags") {
+        } else if (spec.command == Command::encode && name == "--no-import-tags" && !inline_value) {
             options.tag_import = ape::TagImport::skip;
         } else if (spec.has_mode && name == "--mode") {
             auto value = take_text();
@@ -321,71 +324,21 @@ struct Task {
     bool started = false;
 };
 
-std::wstring lower(std::wstring text)
-{
-    CharLowerBuffW(text.data(), static_cast<DWORD>(text.size()));
-    return text;
-}
-
-bool has_extension(const fs::path& path, std::span<const std::wstring_view> extensions)
-{
-    const std::wstring ext = lower(path.extension().native());
-    return std::ranges::find(extensions, std::wstring_view(ext)) != extensions.end();
-}
-
-constexpr std::wstring_view kAudioExtensions[] = {L".wav", L".wave", L".rf64", L".aif", L".aiff", L".aifc",
-                                                   L".w64", L".snd", L".au", L".caf"};
-
 std::vector<Task> expand_inputs(const Options& options, Command command, bool allow_apl = true)
 {
-    auto matches = [&](const fs::path& path) {
-        if (command == Command::encode)
-            return has_extension(path, kAudioExtensions);
-        const auto kind = ape::sdk_file_kind(path);
-        return kind == ape::SdkFileKind::ape || (allow_apl && kind == ape::SdkFileKind::apl);
-    };
+    const auto kind = command == Command::encode ? ape::InputKind::audio
+        : allow_apl ? ape::InputKind::ape_or_apl : ape::InputKind::writable_ape;
     std::vector<Task> tasks;
-    std::set<std::wstring> seen;  // 重複項目只處理一次
-
-    auto add = [&](const fs::path& file, fs::path relative, std::optional<ape::Error> error = {}) {
-        std::error_code ec;
-        const fs::path canonical = fs::weakly_canonical(file, ec);
-        if (!seen.insert(lower((ec ? file : canonical).native())).second)
-            return;
+    std::set<std::wstring> seen;
+    for (auto& input : ape::scan_inputs(options.inputs, kind, options.recursive, g_stop.get_token())) {
+        if (!seen.insert(ape::input_path_key(input.file)).second)
+            continue;
         Task task;
-        task.input = file;
-        task.relative = std::move(relative);
-        task.setup_error = std::move(error);
+        task.relative = input.root.empty() ? input.file.filename() : input.file.lexically_relative(input.root);
+        if (input.inaccessible)
+            task.setup_error = ape::make_error(ape::errc::input_not_found, ape::path_to_utf8(input.file));
+        task.input = std::move(input.file);
         tasks.push_back(std::move(task));
-    };
-
-    for (const fs::path& input : options.inputs) {
-        std::error_code ec;
-        if (fs::is_directory(input, ec)) {
-            std::vector<fs::path> files;
-            auto collect = [&](auto iterator) {
-                for (; !ec && iterator != decltype(iterator){}; iterator.increment(ec)) {
-                    std::error_code entry_error;
-                    if (iterator->is_regular_file(entry_error) && matches(iterator->path()))
-                        files.push_back(iterator->path());
-                    else if (entry_error)
-                        add(iterator->path(), iterator->path().lexically_relative(input),
-                            ape::make_error(ape::errc::input_not_found, ape::path_to_utf8(iterator->path())));
-                }
-            };
-            if (options.recursive)
-                collect(fs::recursive_directory_iterator(input, fs::directory_options::skip_permission_denied, ec));
-            else
-                collect(fs::directory_iterator(input, fs::directory_options::skip_permission_denied, ec));
-            std::ranges::sort(files);
-            for (const auto& file : files)
-                add(file, file.lexically_relative(input));
-            if (ec)
-                add(input, input.filename(), ape::make_error(ape::errc::input_not_found, ape::path_to_utf8(input)));
-        } else {
-            add(input, input.filename(), fs::exists(input, ec) ? std::nullopt :
-                std::optional{ape::make_error(ape::errc::input_not_found, ape::path_to_utf8(input))});
-        }
     }
     return tasks;
 }
@@ -404,6 +357,8 @@ void assign_outputs(std::vector<Task>& tasks, const Options& options, Command co
     const bool output_is_file = options.output && single_file_input && !looks_like_directory(*options.output);
 
     for (Task& task : tasks) {
+        if (g_stop.stop_requested())
+            return;
         if (task.setup_error)
             continue;
 
@@ -536,6 +491,8 @@ std::string_view status_text(ape::Status status)
 
 int exit_code_for(const std::vector<Task>& tasks)
 {
+    if (tasks.empty() && g_stop.stop_requested())
+        return kExitCancelled;
     bool failed = false;
     bool invalid = false;
     for (const Task& task : tasks) {
@@ -574,7 +531,9 @@ int run_info(const Options& options)
     bool first = true;
     for (Task& task : tasks) {
         std::optional<ape::FileInfo> info;
-        if (task.setup_error) {
+        if (g_stop.stop_requested()) {
+            task.result = {ape::Status::cancelled, {}, ape::make_error(ape::errc::cancelled), {}};
+        } else if (task.setup_error) {
             task.result = {ape::Status::failed, {}, task.setup_error, {}};
         } else if (const auto read = ape::read_info(task.input); read) {
             info = *read;
@@ -622,7 +581,7 @@ int run_info(const Options& options)
         first = false;
     }
 
-    const int exit_code = tasks.empty() ? kExitFailure : exit_code_for(tasks);
+    const int exit_code = tasks.empty() && !g_stop.stop_requested() ? kExitFailure : exit_code_for(tasks);
     if (options.json) {
         json.end_array().field("exit_code", exit_code).end_object();
         emit(json);
@@ -645,8 +604,9 @@ int run_jobs(const CommandSpec& spec, const Options& options)
 {
     std::vector<Task> tasks = expand_inputs(options, spec.command);
     if (tasks.empty()) {
-        say(stderr, "Error: no files to process were found");
-        return kExitFailure;
+        if (!g_stop.stop_requested())
+            say(stderr, "Error: no files to process were found");
+        return g_stop.stop_requested() ? kExitCancelled : kExitFailure;
     }
     if (spec.has_output)
         assign_outputs(tasks, options, spec.command);
@@ -655,7 +615,7 @@ int run_jobs(const CommandSpec& spec, const Options& options)
     auto sources = std::make_shared<ape::SourceSet>();
     std::vector<fs::path> outputs(tasks.size());
     if (spec.has_output) {
-        for (std::size_t i = 0; i < tasks.size(); ++i) {
+        for (std::size_t i = 0; i < tasks.size() && !g_stop.stop_requested(); ++i) {
             sources->add(tasks[i].input);
             if (!tasks[i].setup_error)
                 outputs[i] = tasks[i].output;
@@ -734,6 +694,8 @@ int run_jobs(const CommandSpec& spec, const Options& options)
             for (const auto& note : r.tag_import->notes)
                 say(stdout, "      Note: {}", note);
         }
+        // 單筆結果也要及時送到管線，讓呼叫端能在批次執行中採取行動。
+        std::fflush(stdout);
     };
 
     ape::run_batch(tasks.size(), jobs, g_stop.get_token(), work);
@@ -847,9 +809,22 @@ std::expected<TagOptions, UsageError> parse_tag_options(std::span<wchar_t*> args
             options.inputs.emplace_back(raw);
             continue;
         }
-        const std::string name = ape::to_utf8(raw);
+        if (raw == L"--") {
+            for (++i; i < args.size(); ++i)
+                options.inputs.emplace_back(args[i]);
+            break;
+        }
+        const auto separator = raw.find(L'=');
+        const std::string name = ape::to_utf8(raw.substr(0, separator));
+        const auto inline_value = separator == std::wstring_view::npos
+            ? std::optional<std::wstring_view>{} : std::optional{raw.substr(separator + 1)};
         auto value = [&]() -> std::expected<std::wstring, UsageError> {
-            if (i + 1 >= args.size())
+            if (inline_value && !inline_value->empty())
+                return std::wstring(*inline_value);
+            if (inline_value)
+                return std::unexpected(UsageError{trf("Option {} needs a value", name)});
+            if (i + 1 >= args.size() || std::wstring_view(args[i + 1]).empty() ||
+                (args[i + 1][0] == L'-' && args[i + 1][1] != L'\0'))
                 return std::unexpected(UsageError{trf("Option {} needs a value", name)});
             return std::wstring(args[++i]);
         };
@@ -864,9 +839,9 @@ std::expected<TagOptions, UsageError> parse_tag_options(std::span<wchar_t*> args
             return std::pair{ape::to_utf8(text->substr(0, eq)), text->substr(eq + 1)};
         };
 
-        if (name == "--json") {
+        if (name == "--json" && !inline_value) {
             options.json = true;
-        } else if (name == "-r" || name == "--recursive") {
+        } else if ((name == "-r" || name == "--recursive") && !inline_value) {
             options.recursive = true;
         } else if (is_set && name == "--field") {
             auto pair = assignment();
@@ -908,7 +883,7 @@ std::expected<TagOptions, UsageError> parse_tag_options(std::span<wchar_t*> args
             if (!encoding)
                 return std::unexpected(UsageError{trf("Unknown CUE encoding: {}", ape::to_utf8(*text))});
             options.cue_encoding = *encoding;
-        } else if ((is_set || is_clear) && name == "--keep-id3v1") {
+        } else if ((is_set || is_clear) && name == "--keep-id3v1" && !inline_value) {
             options.edit.keep_id3v1 = true;
         } else if (is_export && (name == "-o" || name == "--output")) {
             auto text = value();
@@ -1062,8 +1037,9 @@ int run_tag(std::span<wchar_t*> args)
     const bool modifies_tag = options.action == "set" || options.action == "clear";
     std::vector<Task> tasks = expand_inputs(expand, Command::info, !modifies_tag);
     if (tasks.empty()) {
-        say(stderr, "Error: no APE files to process were found");
-        return kExitFailure;
+        if (!g_stop.stop_requested())
+            say(stderr, "Error: no APE files to process were found");
+        return g_stop.stop_requested() ? kExitCancelled : kExitFailure;
     }
 
     const bool export_cover = options.action == "export-cover";
@@ -1243,6 +1219,8 @@ bool extract_language(std::vector<wchar_t*>& args, std::string& language, std::s
 {
     for (std::size_t i = 1; i < args.size(); ++i) {
         const std::wstring_view arg(args[i]);
+        if (arg == L"--")
+            break;
         std::optional<std::wstring_view> value;
         std::size_t remove = 0;
         if (arg == L"--lang" && i + 1 < args.size()) {

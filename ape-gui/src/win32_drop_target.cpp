@@ -44,7 +44,7 @@ public:
     HRESULT STDMETHODCALLTYPE DragEnter(IDataObject* data, DWORD, POINTL, DWORD* effect) override
     {
         FORMATETC format = hdrop_format();
-        accepting_ = data != nullptr && data->QueryGetData(&format) == S_OK;
+        accepting_ = (*effect & DROPEFFECT_COPY) != 0 && data != nullptr && data->QueryGetData(&format) == S_OK;
         *effect = accepting_ ? DROPEFFECT_COPY : DROPEFFECT_NONE;
         if (handlers_.drag_state)
             handlers_.drag_state(accepting_);
@@ -52,7 +52,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE DragOver(DWORD, POINTL, DWORD* effect) override
     {
-        *effect = accepting_ ? DROPEFFECT_COPY : DROPEFFECT_NONE;
+        *effect = accepting_ ? (*effect & DROPEFFECT_COPY) : DROPEFFECT_NONE;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE DragLeave() override
@@ -64,24 +64,28 @@ public:
     }
     HRESULT STDMETHODCALLTYPE Drop(IDataObject* data, DWORD, POINTL, DWORD* effect) override
     {
+        const bool copy_allowed = (*effect & DROPEFFECT_COPY) != 0;
         *effect = DROPEFFECT_NONE;
         std::vector<std::filesystem::path> files;
 
         FORMATETC format = hdrop_format();
         STGMEDIUM medium{};
-        if (accepting_ && data != nullptr && SUCCEEDED(data->GetData(&format, &medium))) {
-            if (auto* drop = static_cast<HDROP>(GlobalLock(medium.hGlobal))) {
+        if (accepting_ && copy_allowed && data != nullptr && SUCCEEDED(data->GetData(&format, &medium))) {
+            // DragQueryFileW 接收 CF_HDROP 的全域記憶體控制代碼。
+            if (auto drop = reinterpret_cast<HDROP>(medium.hGlobal); medium.tymed == TYMED_HGLOBAL && drop != nullptr) {
                 const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
                 for (UINT i = 0; i < count; ++i) {
                     const UINT length = DragQueryFileW(drop, i, nullptr, 0);
-                    std::wstring path(length, L'\0');
-                    DragQueryFileW(drop, i, path.data(), length + 1);
-                    files.emplace_back(std::move(path));
+                    std::wstring path(static_cast<std::size_t>(length) + 1, L'\0');
+                    if (length != 0 && DragQueryFileW(drop, i, path.data(), length + 1) == length) {
+                        path.resize(length);
+                        files.emplace_back(std::move(path));
+                    }
                 }
-                GlobalUnlock(medium.hGlobal);
             }
             ReleaseStgMedium(&medium);
-            *effect = DROPEFFECT_COPY;
+            if (!files.empty())
+                *effect = DROPEFFECT_COPY;
         }
 
         accepting_ = false;

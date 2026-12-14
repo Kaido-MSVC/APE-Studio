@@ -107,6 +107,13 @@ add_test(NAME p2_format_compatibility
             -GuiEnabled $<BOOL:${APE_STUDIO_BUILD_GUI}>)
 set_tests_properties(p2_format_compatibility PROPERTIES TIMEOUT 420 RUN_SERIAL TRUE)
 
+add_test(NAME p3_gui_cli
+    COMMAND "${APE_STUDIO_PWSH}" -NoProfile -ExecutionPolicy Bypass
+            -File "${CMAKE_CURRENT_SOURCE_DIR}/p3-tests.ps1"
+            -BinDir "${APE_STUDIO_BIN_DIR}" -RefDir "${CMAKE_BINARY_DIR}/reference"
+            -WorkDir "${CMAKE_BINARY_DIR}/test-work" -GuiEnabled $<BOOL:${APE_STUDIO_BUILD_GUI}>)
+set_tests_properties(p3_gui_cli PROPERTIES TIMEOUT 240 RUN_SERIAL TRUE)
+
 # 翻譯表完整性：GUI 與 CLI 用到的每個原文都有繁中與日文翻譯
 add_test(NAME translations
     COMMAND "${APE_STUDIO_PWSH}" -NoProfile -ExecutionPolicy Bypass

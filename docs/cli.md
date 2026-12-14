@@ -46,13 +46,13 @@ ape-studio-cli convert '.\track.apl' --level normal --output '.\track.ape'
 
 ## 語言
 
-文字輸出與錯誤訊息預設跟隨 Windows 顯示語言（繁體中文、日文，其他語言為英文），可用全域選項 `--lang <語言>` 指定（`en`、`zh-TW`、`ja`、`system`），放在任何位置都可以。翻譯表與 GUI 共用。JSON 輸出的 `id`、`status` 等欄位一律為英文，只有 `message` 會翻譯；JSON 另有 `language` 欄位標示實際使用的語言。
+文字輸出與錯誤訊息預設跟隨 Windows 顯示語言（繁體中文、日文，其他語言為英文），可用全域選項 `--lang <語言>` 指定（`en`、`zh-TW`、`ja`、`system`）。可放在子命令前後，須放在 `--` 之前。翻譯表與 GUI 共用。JSON 輸出的 `id`、`status` 等欄位一律為英文，只有 `message` 會翻譯；JSON 另有 `language` 欄位標示實際使用的語言。
 
 ## 輸入
 
 - 可以指定多個檔案或資料夾。
-- 資料夾列舉以副檔名篩選。`encode` 為 `.wav .wave .rf64 .aif .aiff .aifc .w64 .snd .au .caf`。讀取、驗證、解碼、轉檔及匯出標籤接受 `.ape .mac .apl`。批次修改標籤收 `.ape .mac`，直接指定 APL 時回報唯讀。加 `-r` 包含子資料夾，輸出使用自訂資料夾時會保留相對層級。
-- 直接指定音訊執行 `encode` 時由 SDK 依檔頭辨識。讀取已壓縮音訊時，SDK 以 `.ape`、`.mac` 或 `.apl` 判斷讀取入口。
+- 資料夾列舉以副檔名篩選。`encode` 為 `.wav .wave .rf64 .aif .aiff .aifc .w64 .snd .au .caf`。讀取、驗證、解碼、轉檔及匯出標籤接受 `.ape .mac .apl`。批次修改標籤收 `.ape .mac`，直接指定 APL 時回報唯讀。加 `-r` 包含子資料夾，輸出使用自訂資料夾時會保留相對層級。無法列舉的子資料夾依各自路徑回報失敗，仍繼續處理其他可讀目錄。遞迴掃描不進入子資料夾的重新解析點，例如 junction 或資料夾符號連結。
+- CLI 明確指定音訊，以及 GUI 直接加入檔案時，`encode` 由 SDK 依檔頭辨識。讀取已壓縮音訊時，SDK 以 `.ape`、`.mac` 或 `.apl` 判斷讀取入口。
 - 同一個檔案重複指定時只處理一次。
 - Windows 可用 `\\?\` 字首指定絕對長路徑。系統啟用 `LongPathsEnabled` 時可用一般路徑寫法。APL 內的映像路徑仍受前述長度與字元限制。
 
@@ -65,16 +65,23 @@ ape-studio-cli convert '.\track.apl' --level normal --output '.\track.ape'
 | `-l`, `--level <等級>` | encode、convert | `fast`、`normal`（預設）、`high`、`extra-high`、`insane` |
 | `--no-import-tags` | encode | 不把來源檔的 ID3v2／LIST INFO 轉成 APEv2 標籤（預設會轉換，見「encode 的標籤轉換」） |
 | `--mode <模式>` | verify | `full`（預設，完整解碼）、`quick`（比對檔案內的 MD5；3.98 以前的舊檔與 APL 會自動改用 full） |
-| `-j`, `--jobs <數量>` | 除 info 外 | 同時處理的檔案數，預設自動 |
+| `-j`, `--jobs <數量>` | 除 info 外 | 同時處理的檔案數，預設自動，也可指定 1～256 |
 | `-t`, `--threads <數量>` | 除 info 外 | 每個檔案使用的 SDK 執行緒數，預設 1，上限 32 |
 | `-r`, `--recursive` | 全部 | 輸入資料夾時包含子資料夾 |
 | `--json` | 全部 | 以 JSON 輸出結果 |
 
-選項值可寫成 `--level high` 或 `--level=high`。`--` 之後的參數一律視為輸入檔。
+選項值可寫成 `--level high` 或 `--level=high`。開關選項直接寫成 `--json` 或 `--recursive`。`--` 之後的參數一律視為輸入路徑。路徑若以連字號開頭，可用 `--`、`.\` 路徑字首，或在有值的選項使用等號。
+
+```powershell
+ape-studio-cli encode '.\演出音訊' --recursive --level extra-high --output 'D:\APE' --overwrite rename
+ape-studio-cli verify --mode quick --json -- '--lang=演出.MAC' '.\找不到.ape'
+$LASTEXITCODE    # 第一筆若驗證成功，第二筆仍會使整批傳回 1
+ape-studio-cli tag set --field='Title=序曲' --json -- '--lang=演出.MAC'
+```
 
 每檔 SDK 執行緒數以 32 及本機邏輯處理器數的較小值為上限。再依剩餘容量調整平行工作數，至少保留一個工作。JSON 回報實際派工用的 `jobs` 與 `threads_per_job`。
 
-輸出檔一律先寫入同一資料夾的暫存檔（`.<檔名>.apestudio-<程序>-<序號>.tmp`），完成後才改名為正式檔名；失敗或取消時刪除暫存檔。輸出檔與輸入檔是同一個檔案時一律拒絕（`output_same_as_input`），即使指定了 `overwrite`。批次開始前會先收集所有來源檔的實際身分（磁碟區序號與檔案索引），輸出指到同一批次的**任何一個**來源檔時也一律拒絕（`output_is_source`）；硬連結、8.3 短檔名、大小寫不同、junction／符號連結、`\\?\` 字首等別名都視為同一個檔案。APL 連結的映像檔也算來源。
+輸出檔一律先寫入目的資料夾下獨占的暫存目錄，完成後才改名為正式檔名；失敗或取消時刪除暫存檔。輸出檔與輸入檔是同一個檔案時一律拒絕（`output_same_as_input`），即使指定了 `overwrite`。批次開始前會先收集所有來源檔的實際身分（磁碟區序號與檔案索引），輸出指到同一批次的**任何一個**來源檔時也一律拒絕（`output_is_source`）；硬連結、8.3 短檔名、大小寫不同、junction／符號連結、`\\?\` 字首等別名都視為同一個檔案。APL 連結的映像檔也算來源。
 
 ## 標籤（tag）
 
@@ -87,8 +94,8 @@ ape-studio-cli tag <動作> [選項] <APE 或 APL 檔...>
 | `show` | 顯示標籤。只有 ID3v1、沒有 APE 標籤時，顯示由 ID3v1 轉換的欄位（`source` 為 `id3v1`） |
 | `set` | 新增、修改或刪除欄位，所有變更一次寫入 |
 | `clear` | 清除全部 APE 標籤欄位 |
-| `export-cover` | 匯出封面圖片（只接受一個檔案） |
-| `export-cue` | 把 `Cuesheet` 欄位匯出為 `.cue`，一律 UTF-8 含 BOM（只接受一個檔案） |
+| `export-cover` | 匯出封面圖片（接受一個檔案或一個資料夾） |
+| `export-cue` | 把 `Cuesheet` 欄位匯出為 `.cue`，一律 UTF-8 含 BOM（接受一個檔案或一個資料夾） |
 
 `set` 的選項（可重複指定）：
 
@@ -164,15 +171,15 @@ ape-studio-cli tag show "01.ape" --json
 | 3 | 驗證未通過（檔案損毀或檢查碼不符），且沒有其他失敗 |
 | 130 | 使用者按 Ctrl+C 取消 |
 
-批次處理時，部分項目失敗不會中止其他項目。
+批次部分失敗時，其餘項目繼續處理。文字模式把成功、略過、取消及批次摘要寫到 stdout，把個別失敗與診斷寫到 stderr。單筆互動式作業的即時進度使用 stderr。
 
 ## 取消
 
-按 Ctrl+C（或 Ctrl+Break、關閉主控台視窗）時，進行中的工作會在 SDK 下一次檢查取消旗標時停止，刪除暫存檔，尚未開始的項目標記為已取消，結束代碼為 130。`tag` 批次在處理每個檔案前檢查取消：已完成的檔案保留結果，之後的檔案不再修改（狀態 `cancelled`）。
+按 Ctrl+C 或 Ctrl+Break 時，進行中的工作會在 SDK 下一次檢查取消旗標時停止，刪除暫存檔，尚未開始的項目標記為已取消，有取消的項目時結束代碼為 130。`info`、`tag` 在檔案之間檢查取消，保留已完成的結果。直接關閉主控台或強制結束程序可能使清理來不及完成。
 
 ## JSON 輸出
 
-加 `--json` 時，結果以 UTF-8 JSON 輸出到標準輸出，處理完全部項目後一次輸出；參數錯誤仍以文字輸出到標準錯誤（結束代碼 2）。
+加 `--json` 時，結果以 UTF-8 JSON 輸出到標準輸出，處理完後一次輸出。參數錯誤（結束代碼 2）或轉檔及標籤命令未能建立可處理的工作時，診斷以文字寫到 stderr。
 
 `encode`／`decode`／`convert`／`verify`：
 
@@ -180,7 +187,7 @@ ape-studio-cli tag show "01.ape" --json
 {
   "tool": "ape-studio-cli",
   "version": "0.1.1",
-  "sdk_version": "13.50",
+  "sdk_version": "13.61",
   "command": "encode",
   "jobs": 4,
   "threads_per_job": 1,

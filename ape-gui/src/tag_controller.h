@@ -20,9 +20,11 @@ public:
     explicit TagController(Context& context);
     void load(const std::filesystem::path& file);
     void refresh_texts();
+    bool can_leave();
 
 private:
     void wire();
+    void load_document(const std::filesystem::path& file);
     void apply_loaded(std::filesystem::path file, ape::TagInfo info, bool blocked, bool read_only_format,
                       bool read_only_apl);
     void push_rows();

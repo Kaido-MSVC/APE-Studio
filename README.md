@@ -13,9 +13,9 @@ Monkey's Audio（APE）編碼、解碼、驗證及標籤管理工具，提供 GU
 - 下載後可用 `SHA256SUMS.txt` 核對檔案：`Get-FileHash <檔案> -Algorithm SHA256`。
 - 安裝檔與執行檔未經數位簽章，執行時 Windows 可能顯示發行者不明的提示。
 
-CLI 用法見 [`docs/cli.md`](docs/cli.md)。
+操作方式見 [CLI 使用說明](docs/cli.md)及 [GUI 使用說明](docs/manual-acceptance.md#gui-操作方式)。
 
-目前原始碼的 P1 功能可從 GUI「轉檔」或 CLI `convert` 匯出 APL 音軌為獨立 APE。也可用兩端的編碼與解碼入口處理已驗證的 AIFF-C、SND／AU 與 CAF PCM 子型。格式範圍及歷史 APE 測試見 [P1 驗收紀錄](docs/p1-core-feature-verification.md)。
+目前原始碼的 GUI 與 CLI 共用資料夾掃描及格式政策，均支援以 `.ape`、`.mac`、`.apl` 進行讀取操作。GUI 標籤及資訊對話方塊會列出這三類檔案。格式邊界與本機驗收結果見 [P2 驗收紀錄](docs/p2-format-compatibility-verification.md)及 [P3 驗收紀錄](docs/p3-gui-cli-verification.md)。
 
 P2 補驗了原廠 3.98、更多 PCM 子型、超過 4 GiB 的 RF64／W64、Windows 長路徑與直接 UNC 輸入。 [P2 相容性矩陣](docs/p2-format-compatibility-verification.md)
 
@@ -66,6 +66,7 @@ ctest --test-dir out/build/release --output-on-failure
 | `p0_data_preservation` | 批次輸出碰撞、標籤交易、原檔與暫存清理 |
 | `p1_core_features` | 代表容器、歷史 APE、APEv1 遷移、APL 片段、來源保全與 GUI／CLI 一致性 |
 | `p2_format_compatibility` | 3.98、容器與 PCM 邊界、標籤與 APL、Windows 路徑、CLI 與 GUI 批次相容性 |
+| `p3_gui_cli` | 五種壓縮等級、CLI 參數與輸出通道、明確指定來源的檔頭辨識、受限子資料夾及 GUI／CLI 結果對照 |
 | `translations` | GUI 與 CLI 用到的每個原文都有繁體中文與日文翻譯 |
 
 GUI 測試以 `ape-studio.exe --self-test` 執行，並以環境變數 `APE_STUDIO_DATA_DIR` 指定獨立的資料夾，不會動到使用者的設定。疑難排解用的環境變數：
