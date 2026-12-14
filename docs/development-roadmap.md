@@ -57,6 +57,10 @@ U03、T08 已完成 P0 實作及專屬回歸。下表保留原始驗收規格，
 
 **P5 PASS／GO（2026-12-14）**：1.0.0 的 ZIP 與英文 MSI 逐檔一致，六個歷史 MSI（0.1.0、0.1.1 × 三種語言）升級、降版阻擋、故障回復、自訂位置與解除安裝均實測通過；正式支援平台為 Windows 11 x64，Windows 10 未列入。 [P5 封裝與安裝驗收](p5-packaging-verification.md)
 
+## P6｜正式發布
+
+**P6 PASS／GO（2026-12-14）**：v1.0.0 標籤指向 `e2349ee`，GitHub Release 標記為 Latest，公開附件重新下載後 SHA-256 與本機一致；發布後清理完成，轉入維護階段。 [P6 正式發布與清理](p6-release-verification.md)
+
 ## DEFERRED｜延後項目
 
 | 項目 | 難度、影響、相依與重啟條件 |
