@@ -55,6 +55,8 @@ U03、T08 已完成 P0 實作及專屬回歸。下表保留原始驗收規格，
 
 驗同一候選來源建置的 ZIP 與單一英文 x64 MSI。依 Windows MSI 製作標準核對 UpgradeCode、MajorUpgrade、授權、產物雜湊、ZIP 獨立啟動、三種歷史 MSI 升級、清除及設定保留。若將 Windows 10 列為正式支援，需另驗該版本的 GUI、CLI、渲染器與安裝。
 
+**P5 PASS／GO（2026-12-14）**：1.0.0 的 ZIP 與英文 MSI 逐檔一致，六個歷史 MSI（0.1.0、0.1.1 × 三種語言）升級、降版阻擋、故障回復、自訂位置與解除安裝均實測通過；正式支援平台為 Windows 11 x64，Windows 10 未列入。 [P5 封裝與安裝驗收](p5-packaging-verification.md)
+
 ## DEFERRED｜延後項目
 
 | 項目 | 難度、影響、相依與重啟條件 |

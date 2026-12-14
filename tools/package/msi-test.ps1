@@ -5,6 +5,7 @@
 #   pwsh -File tools\package\msi-test.ps1
 # 詳細記錄（msiexec /l*v）與結果摘要寫到 dist\msi-test\。測試結束時不留下 APE Studio。
 #
+# 動作記錄依舊版 MSI 的語言輸出（ja-JP 為「戻り値 3」），記錄掃描涵蓋英文、繁中、日文。
 # 1.0.0 起只發布一個英文 MSI（ProductLanguage 1033）。0.1.0、0.1.1 各有 zh-TW（1028）、en-US（1033）、
 # ja-JP（1041）三個 MSI，六個都必須能升級到 1.0.0（UpgradeCode 相同、IgnoreLanguage），降版一律被擋。
 #
@@ -77,8 +78,8 @@ function Invoke-Msi([string] $what, [string[]] $arguments, [bool] $expectFailure
     $log = Join-Path $logDir ("{0:D2}-{1}.log" -f $script:step, ($what -replace "[^\w.-]", "_"))
     $p = Start-Process msiexec.exe -ArgumentList ($arguments + @("/qn", "/norestart", "/l*v", "`"$log`"")) -Wait -PassThru
     $text = Get-Content -Raw -LiteralPath $log
-    $problems = @("Error 1926", "Access is denied", "拒絕存取", "Error 2911", "Error 1321") | Where-Object { $text -match [regex]::Escape($_) }
-    $rv3 = ([regex]::Matches($text, "(Return value 3|傳回值 3)")).Count
+    $problems = @("Error 1926", "Error 2911", "Error 1321", "Access is denied", "拒絕存取", "アクセスが拒否") | Where-Object { $text -match [regex]::Escape($_) }
+    $rv3 = ([regex]::Matches($text, "(Return value 3|傳回值 ?3|戻り値 ?3)")).Count
     $script:logResults.Add([pscustomobject]@{ Log = [IO.Path]::GetFileName($log); Exit = $p.ExitCode; ReturnValue3 = $rv3; ExpectFailure = $expectFailure })
     [pscustomobject]@{ Exit = $p.ExitCode; Log = $log; Text = $text; Problems = $problems }
 }
@@ -151,10 +152,17 @@ if ($existing.Count -eq 1) {
     $folder = Get-InstallFolder
     $hadDesktop = Test-Path -LiteralPath $desktopLnk
     Add-Content $summary "本機原有安裝：$($e.Version)／語言 $($e.Language)／$folder／桌面捷徑 $hadDesktop"
-    if ([version]$e.Version -ge [version]$NewVersion) { throw "已安裝 $($e.Version)，請先解除安裝再測試" }
-    $r = Invoke-Msi "R1 upgrade existing $($e.Version) $($e.Language)" @("/i", "`"$msiNew`"")
-    Assert-Success $r "R1 本機原有 $($e.Version)（語言 $($e.Language)）實際升級到 $NewVersion"
-    Test-Installed $folder.TrimEnd("\") $NewVersion "1033" "R1 沿用原位置與功能" $hadDesktop
+    if (Get-Process ape-studio -ErrorAction SilentlyContinue) { throw "請先關閉 APE Studio 再測試" }
+    if ([version]$e.Version -gt [version]$NewVersion) { throw "已安裝 $($e.Version)，請先解除安裝再測試" }
+    if ($e.Version -eq $NewVersion) {
+        # 已裝好同版本（例如手動升級過）：先檢查後解除安裝，測試結束時以相同位置與捷徑選擇裝回（Z）
+        Test-Installed $folder.TrimEnd("\") $NewVersion "1033" "R0 本機原有 $NewVersion" $hadDesktop
+        $restore = @{ Folder = $folder; Desktop = $hadDesktop }
+    } else {
+        $r = Invoke-Msi "R1 upgrade existing $($e.Version) $($e.Language)" @("/i", "`"$msiNew`"")
+        Assert-Success $r "R1 本機原有 $($e.Version)（語言 $($e.Language)）實際升級到 $NewVersion"
+        Test-Installed $folder.TrimEnd("\") $NewVersion "1033" "R1 沿用原位置與功能" $hadDesktop
+    }
     Uninstall-All $folder.TrimEnd("\") "R2"
 }
 
@@ -230,6 +238,14 @@ foreach ($h in @(@("0.1.0", "zh-TW"), @("0.1.0", "ja-JP"), @("0.1.1", "en-US"), 
     Assert-Success $r "H $v $c 升級到 $NewVersion"
     Test-Installed $pf $NewVersion "1033" "H $v $c → $NewVersion"
     Uninstall-All $pf "H $v $c"
+}
+
+# --- Z. 測試前已裝好 1.0.0：以原本的位置與捷徑選擇裝回 ------------------------------------------
+if ($restore) {
+    $features = if ($restore.Desktop) { "Main,StartMenu,Desktop" } else { "Main,StartMenu" }
+    $r = Invoke-Msi "Z reinstall $NewVersion" @("/i", "`"$msiNew`"", "INSTALLFOLDER=`"$($restore.Folder)`"", "ADDLOCAL=$features")
+    Assert-Success $r "Z 以原本的位置（$($restore.Folder)）裝回 $NewVersion"
+    Test-Installed $restore.Folder.TrimEnd("\") $NewVersion "1033" "Z" $restore.Desktop
 }
 
 # --- 記錄掃描：失敗的動作只能出現在預期失敗的步驟 --------------------------------------------
