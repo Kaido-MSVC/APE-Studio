@@ -49,7 +49,7 @@ U03、T08 已完成 P0 實作及專屬回歸。下表保留原始驗收規格，
 
 ## P4｜完整防禦性安全審查
 
-依正式候選的攻擊面、資料保全及公開支援範圍覆核靜態分析、相依通報、解析器與回歸證據。超過 2／4 GiB 的壓縮 APE（A25）如納入交付承諾，再以實際壓縮檔大小、完整輸出雜湊及容器上限另行實測。正式 Cloudflare Quick 依專案既定預檢與執行環境判定。
+本階段凍結功能。P4 修正了 APE 的尺寸運算、seek table、快速驗證緩衝及 AIFF／AIFF-C 的讀取上限，逐項核對第三方通報、資料保全及 Win32 邊界。正式 Quick 的 Windows 預檢仍為 incomplete。壓縮後 APE 跨 2／4 GiB、8.3 別名、跨主機 SMB、原生多螢幕 DPI 及螢幕閱讀器依剩餘風險表處理。 [P4 安全審查](p4-security-review.md) · [P4 回歸驗收](p4-regression-verification.md)
 
 ## P5｜封裝與安裝驗收
 

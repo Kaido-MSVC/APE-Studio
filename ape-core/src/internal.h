@@ -4,6 +4,7 @@
 
 #include "ape/tag.h"
 
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -31,6 +32,13 @@ struct ApeHeaderFacts {
     std::int64_t seek_elements = 0;         // SDK 會配置的 seek table 項目數（可能為負）
     std::optional<std::int64_t> audio_end;  // 3.98 以後才有：音訊資料（含原始檔尾端資料）的結尾位置
 };
+constexpr std::optional<std::int64_t> checked_audio_end(std::int64_t fixed_bytes, std::uint64_t frame_bytes) noexcept
+{
+    if (fixed_bytes < 0 ||
+        frame_bytes > static_cast<std::uint64_t>((std::numeric_limits<std::int64_t>::max)() - fixed_bytes))
+        return std::nullopt;
+    return fixed_bytes + static_cast<std::int64_t>(frame_bytes);
+}
 std::optional<ApeHeaderFacts> read_ape_header(const std::filesystem::path& file);
 
 // 寫入 APE 標籤，不檢查副檔名（encode 寫入暫存檔時使用）

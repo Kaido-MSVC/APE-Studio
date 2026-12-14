@@ -826,33 +826,31 @@ int CAIFFInputSource::AnalyzeSource()
             // skip rest of header
             if (Chunk.nChunkBytes > sizeof(Common))
             {
-                const int nExtraBytes = static_cast<int>(Chunk.nChunkBytes) - static_cast<int>(sizeof(Common));
-
-                CSmartPtr<BYTE> spBuffer(new BYTE [static_cast<size_t>(nExtraBytes)], true);
-                APE_RETURN_ON_ERROR(ReadSafe(m_spIO, spBuffer, nExtraBytes))
-
+                const int64 nExtraBytes = static_cast<int64>(Chunk.nChunkBytes) - static_cast<int64>(sizeof(Common));
                 // COMM chunks can optionally have a compression type after the last cExtra parameter and in this case "sowt" mean we're little endian (reversed from normal AIFF)
                 m_bLittleEndian = false;
                 if (nExtraBytes >= 4)
                 {
-                    if (memcmp(spBuffer, "NONE", 4) == 0)
+                    char compression[4];
+                    APE_RETURN_ON_ERROR(ReadSafe(m_spIO, compression, sizeof(compression)))
+                    if (memcmp(compression, "NONE", 4) == 0)
                     {
                         // this means we're a supported file
                     }
-                    else if (memcmp(spBuffer, "twos", 4) == 0)
+                    else if (memcmp(compression, "twos", 4) == 0)
                     {
                         // this is the reverse of sowt so the endian is flipped
                         m_bLittleEndian = false;
                     }
-                    else if (memcmp(spBuffer, "sowt", 4) == 0)
+                    else if (memcmp(compression, "sowt", 4) == 0)
                     {
                         m_bLittleEndian = true;
                     }
-                    else if (memcmp(spBuffer, "raw ", 4) == 0)
+                    else if (memcmp(compression, "raw ", 4) == 0)
                     {
                         m_bSigned8Bit = false;
                     }
-                    else if ((memcmp(spBuffer, "fl32", 4) == 0) || (memcmp(spBuffer, "FL32", 4) == 0))
+                    else if ((memcmp(compression, "fl32", 4) == 0) || (memcmp(compression, "FL32", 4) == 0))
                     {
                         m_bFloat = true;
                         #ifndef APE_SUPPORT_FLOAT_COMPRESSION
@@ -866,6 +864,9 @@ int CAIFFInputSource::AnalyzeSource()
                         return APE_ERROR_INVALID_INPUT_FILE;
                     }
                 }
+                const auto remaining = nExtraBytes - (nExtraBytes >= 4 ? 4 : 0);
+                if (remaining > 0)
+                    APE_RETURN_ON_ERROR(m_spIO->Seek(remaining, SeekFileCurrent))
             }
 
             // copy the format information to the WAVEFORMATEX passed in

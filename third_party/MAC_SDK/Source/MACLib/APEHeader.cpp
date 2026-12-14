@@ -3,8 +3,35 @@
 #include "APEInfo.h"
 #include "GlobalFunctions.h"
 
+#include <algorithm>
+#include <limits>
+
 namespace APE
 {
+
+namespace
+{
+constexpr int kDescriptorScanBytes = 1024 * 1024;
+
+bool IsValidPCM(uint32 sampleRate, int channels, int bits)
+{
+    return sampleRate > 0 && sampleRate <= static_cast<uint32>((std::numeric_limits<int>::max)()) &&
+        channels >= APE_MINIMUM_CHANNELS && channels <= APE_MAXIMUM_CHANNELS &&
+        (bits == 8 || bits == 16 || bits == 24 || bits == 32) &&
+        (static_cast<uint64>(sampleRate) * channels * (bits / 8)) <= (std::numeric_limits<uint32>::max)();
+}
+
+void SetPlaybackMetrics(APE_FILE_INFO * info)
+{
+    const double milliseconds = static_cast<double>(info->nTotalBlocks) * 1000 / info->nSampleRate;
+    const double intLimit = (std::numeric_limits<int>::max)();
+    info->nLengthMS = static_cast<int>(std::min(milliseconds, intLimit));
+    info->nAverageBitrate = info->nLengthMS > 0 && info->nAPETotalBytes > 0
+        ? static_cast<int>(std::min(static_cast<double>(info->nAPETotalBytes) * 8 / info->nLengthMS, intLimit)) : 0;
+    info->nDecompressedBitrate =
+        static_cast<int>(static_cast<int64>(info->nBlockAlign) * info->nSampleRate * 8 / 1000);
+}
+} // namespace
 
 CAPEHeader::CAPEHeader(IAPEIO * pIO) :
     m_pIO(pIO)
@@ -58,17 +85,29 @@ int CAPEHeader::FindDescriptor(bool bSeek)
             // really do the trick
         }
 
-        m_pIO->Seek(nJunkBytes, SeekFileBegin);
+        if (m_pIO->Seek(nJunkBytes, SeekFileBegin) != APE_ERROR_SUCCESS)
+            return -1;
 
-        // scan for padding (slow and stupid, but who cares here...)
+        // 界定填充搜尋範圍並批次讀取，避免對每個填充位元組各呼叫一次 I/O。
         if (!bHasTagFooter)
         {
-            char cTemp = 0;
-            m_pIO->Read(&cTemp, 1, &nBytesRead);
-            while (cTemp == 0 && nBytesRead == 1)
+            char padding[4096];
+            int64 remaining = kDescriptorScanBytes + 1;
+            for (;;)
             {
-                nJunkBytes++;
-                m_pIO->Read(&cTemp, 1, &nBytesRead);
+                const int64 requested = std::min(static_cast<int64>(sizeof(padding)), remaining);
+                if (m_pIO->Read(padding, requested, &nBytesRead) != APE_ERROR_SUCCESS ||
+                    nBytesRead <= 0 || nBytesRead > requested)
+                    return -1;
+                const auto end = padding + nBytesRead;
+                const auto first = std::find_if(padding, end, [](char value) { return value != 0; });
+                const int zeros = static_cast<int>(first - padding);
+                nJunkBytes += zeros;
+                remaining -= zeros;
+                if (first != end)
+                    break;
+                if (remaining == 0)
+                    return -1;
             }
         }
     }
@@ -86,7 +125,7 @@ int CAPEHeader::FindDescriptor(bool bSeek)
 
     nBytesRead = 1;
     int nScanBytes = 0;
-    while (((nGoalID1 != nReadID) && (nGoalID2 != nReadID)) && (nBytesRead == 1) && (nScanBytes < (1024 * 1024)))
+    while (((nGoalID1 != nReadID) && (nGoalID2 != nReadID)) && (nBytesRead == 1) && (nScanBytes < kDescriptorScanBytes))
     {
         unsigned char cTemp = 0;
         m_pIO->Read(&cTemp, 1, &nBytesRead);
@@ -224,12 +263,29 @@ int CAPEHeader::AnalyzeCurrent(APE_FILE_INFO * pInfo)
 
     APEHeader.nBitsPerSample    = ConvertU16LE(APEHeader.nBitsPerSample);
     APEHeader.nChannels         = ConvertU16LE(APEHeader.nChannels);
-    APEHeader.nSampleRate       = ConvertU16LE(APEHeader.nSampleRate);
+    APEHeader.nSampleRate       = ConvertU32LE(APEHeader.nSampleRate);
 
     if ((pInfo->spAPEDescriptor->nHeaderBytes - nBytesRead) > 0)
     {
         m_pIO->Seek(static_cast<int64>(pInfo->spAPEDescriptor->nHeaderBytes) - static_cast<int64>(nBytesRead), SeekFileCurrent);
     }
+
+    const uint32 frameLimit = APEHeader.nCompressionLevel >= 5000 ? 10 * APE_ONE_MILLION : APE_ONE_MILLION;
+    if (!IsValidPCM(APEHeader.nSampleRate, APEHeader.nChannels, APEHeader.nBitsPerSample) ||
+        APEHeader.nBlocksPerFrame == 0 || APEHeader.nBlocksPerFrame > frameLimit ||
+        APEHeader.nFinalFrameBlocks > APEHeader.nBlocksPerFrame)
+        return APE_ERROR_INVALID_INPUT_FILE;
+
+    const auto & descriptor = *pInfo->spAPEDescriptor;
+    const int64 fixedBytes = static_cast<int64>(pInfo->nJunkHeaderBytes) + descriptor.nDescriptorBytes +
+        descriptor.nHeaderBytes + descriptor.nSeekTableBytes + descriptor.nHeaderDataBytes +
+        descriptor.nTerminatingDataBytes;
+    const uint64 frameBytes = (static_cast<uint64>(descriptor.nAPEFrameDataBytesHigh) << 32) |
+        descriptor.nAPEFrameDataBytes;
+    if (descriptor.nDescriptorBytes < sizeof(APE_DESCRIPTOR) || descriptor.nHeaderBytes < sizeof(APE_HEADER) ||
+        frameBytes > static_cast<uint64>((std::numeric_limits<int64>::max)() - fixedBytes) ||
+        descriptor.nSeekTableBytes / 4 < APEHeader.nTotalFrames)
+        return APE_ERROR_INVALID_INPUT_FILE;
 
     // fill the APE info structure
     pInfo->nVersionEncoder        = static_cast<int>(pInfo->spAPEDescriptor->nVersionEncoder);
@@ -262,18 +318,14 @@ int CAPEHeader::AnalyzeCurrent(APE_FILE_INFO * pInfo)
     // APE size
     pInfo->nAPETotalBytes = m_pIO->GetSize();
 
-    // more information
-    pInfo->nLengthMS              = static_cast<int>((static_cast<double>(pInfo->nTotalBlocks) * static_cast<double>(1000)) / static_cast<double>(pInfo->nSampleRate));
-    pInfo->nAverageBitrate        = (pInfo->nLengthMS <= 0) ? 0 : static_cast<int>((static_cast<double>(pInfo->nAPETotalBytes) * static_cast<double>(8)) / static_cast<double>(pInfo->nLengthMS));
-    pInfo->nDecompressedBitrate   = (pInfo->nBlockAlign * pInfo->nSampleRate * 8) / 1000;
-    pInfo->nSeekTableElements     = static_cast<int>(pInfo->spAPEDescriptor->nSeekTableBytes / 4);
+    SetPlaybackMetrics(pInfo);
+    pInfo->nSeekTableElements = static_cast<int>(descriptor.nSeekTableBytes / 4);
 
-    // check for nonsense in nSeekTableElements field
-    if ((pInfo->nAPETotalBytes != APE_FILE_SIZE_UNDEFINED) && (static_cast<int64>(pInfo->nSeekTableElements) > (pInfo->nAPETotalBytes / 4)))
-    {
-        ASSERT(0);
+    const int64 seekStart = m_pIO->GetPosition();
+    if (pInfo->nAPETotalBytes != APE_FILE_SIZE_UNDEFINED &&
+        (seekStart < 0 || seekStart > pInfo->nAPETotalBytes ||
+         descriptor.nSeekTableBytes > pInfo->nAPETotalBytes - seekStart))
         return APE_ERROR_INVALID_INPUT_FILE;
-    }
 
     // get the seek tables (really no reason to get the whole thing if there's extra)
     CSmartPtr<uint32> spSeekByteTable32(pInfo->nSeekTableElements);
@@ -300,25 +352,6 @@ int CAPEHeader::AnalyzeCurrent(APE_FILE_INFO * pInfo)
                 return APE_ERROR_IO_READ;
         }
     }
-
-    // check for an invalid blocks per frame
-    if (pInfo->nBlocksPerFrame <= 0)
-        return APE_ERROR_INVALID_INPUT_FILE;
-
-    if (pInfo->nCompressionLevel >= 5000)
-    {
-        if (pInfo->nBlocksPerFrame > (10 * APE_ONE_MILLION))
-            return APE_ERROR_INVALID_INPUT_FILE;
-    }
-    else
-    {
-        if (pInfo->nBlocksPerFrame > APE_ONE_MILLION)
-            return APE_ERROR_INVALID_INPUT_FILE;
-    }
-
-    // check the final frame size being nonsense
-    if (APEHeader.nFinalFrameBlocks > pInfo->nBlocksPerFrame)
-        return APE_ERROR_INVALID_INPUT_FILE;
 
     return APE_ERROR_SUCCESS;
 }
@@ -384,6 +417,10 @@ int CAPEHeader::AnalyzeOld(APE_FILE_INFO * pInfo)
     pInfo->nSampleRate            = static_cast<int>(APEHeader.nSampleRate);
     pInfo->nBitsPerSample         = (pInfo->nFormatFlags & APE_FORMAT_FLAG_8_BIT) ? 8 : ((pInfo->nFormatFlags & APE_FORMAT_FLAG_24_BIT) ? 24 : 16);
     pInfo->nBytesPerSample        = pInfo->nBitsPerSample / 8;
+    if (!IsValidPCM(APEHeader.nSampleRate, pInfo->nChannels, pInfo->nBitsPerSample) ||
+        pInfo->nSeekTableElements < 0 || static_cast<uint32>(pInfo->nSeekTableElements) < APEHeader.nTotalFrames ||
+        APEHeader.nFinalFrameBlocks > pInfo->nBlocksPerFrame)
+        return APE_ERROR_INVALID_INPUT_FILE;
     pInfo->nBlockAlign            = pInfo->nBytesPerSample * pInfo->nChannels;
     pInfo->nTotalBlocks           = (APEHeader.nTotalFrames == 0) ? 0 : (static_cast<int64>(APEHeader.nTotalFrames -  1) * static_cast<int64>(pInfo->nBlocksPerFrame)) + static_cast<int64>(APEHeader.nFinalFrameBlocks);
     pInfo->nWAVHeaderBytes        = (APEHeader.nFormatFlags & APE_FORMAT_FLAG_CREATE_WAV_HEADER) ? static_cast<int64>(sizeof(WAVE_HEADER)) : APEHeader.nHeaderBytes;
@@ -391,17 +428,7 @@ int CAPEHeader::AnalyzeOld(APE_FILE_INFO * pInfo)
     pInfo->nWAVDataBytes          = pInfo->nTotalBlocks * pInfo->nBlockAlign;
     pInfo->nWAVTotalBytes         = pInfo->nWAVDataBytes + pInfo->nWAVHeaderBytes + pInfo->nWAVTerminatingBytes;
     pInfo->nAPETotalBytes         = m_pIO->GetSize();
-    pInfo->nLengthMS              = static_cast<int>((static_cast<double>(pInfo->nTotalBlocks) * static_cast<double>(1000)) / static_cast<double>(pInfo->nSampleRate));
-    pInfo->nAverageBitrate        = (pInfo->nLengthMS <= 0) ? 0 : static_cast<int>((static_cast<double>(pInfo->nAPETotalBytes) * static_cast<double>(8)) / static_cast<double>(pInfo->nLengthMS));
-    pInfo->nDecompressedBitrate   = (pInfo->nBlockAlign * pInfo->nSampleRate * 8) / 1000;
-
-    // check for an invalid blocks per frame
-    if (pInfo->nBlocksPerFrame > (10 * APE_ONE_MILLION) || pInfo->nBlocksPerFrame <= 0)
-        return APE_ERROR_INVALID_INPUT_FILE;
-
-    // check the final frame size being nonsense
-    if (APEHeader.nFinalFrameBlocks > pInfo->nBlocksPerFrame)
-        return APE_ERROR_INVALID_INPUT_FILE;
+    SetPlaybackMetrics(pInfo);
 
     // check for nonsense in nSeekTableElements field
     if ((pInfo->nAPETotalBytes != APE_FILE_SIZE_UNDEFINED) && (static_cast<int64>(pInfo->nSeekTableElements) > (pInfo->nAPETotalBytes / 4)))

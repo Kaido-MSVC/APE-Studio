@@ -6,6 +6,7 @@
 #include "ape/core.h"
 #include "ape/json.h"
 #include "ape/tag.h"
+#include "internal.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -78,6 +79,16 @@ void test_jobs()
     stop.request_stop();
     const auto started = ape::run_batch(20, 4, stop.get_token(), [](std::size_t) {});
     check(started == 0, "已取消時 run_batch 不開始任何工作");
+}
+
+void test_audio_extent()
+{
+    constexpr std::uint64_t gib = 1024ULL * 1024 * 1024;
+    constexpr auto max_position = (std::numeric_limits<std::int64_t>::max)();
+    const auto end = ape::detail::checked_audio_end;
+    check(end(1024, 2 * gib) == static_cast<std::int64_t>(2 * gib + 1024), "APE 位移計算跨 2 GiB");
+    check(end(1024, 4 * gib) == static_cast<std::int64_t>(4 * gib + 1024), "APE 位移計算跨 4 GiB");
+    check(end(max_position - 1, 1) == max_position && !end(max_position, 1), "APE 位移遵守帶正負號的 64 位元上限");
 }
 
 void test_cancel(const fs::path& dir, const fs::path& input)
@@ -221,6 +232,7 @@ int wmain(int argc, wchar_t** argv)
 
     test_json();
     test_jobs();
+    test_audio_extent();
     test_cancel(dir, input);
     test_same_file(input);
     test_file_identity(dir, input);

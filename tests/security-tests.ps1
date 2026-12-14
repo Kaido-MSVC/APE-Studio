@@ -8,8 +8,7 @@
 #   第 2、3、8 項  由 gui_logic_tests 測試（含惡意 PNG）
 #
 # 惡意測試檔（第 5、7、8 項）一律在 WorkDir 內產生，不另外存放。
-# -MaliciousOnly：只跑惡意測試檔（AddressSanitizer 建置使用）；-Asan 另外執行 sdk_seek_repro，
-# 確認未經 ape-core 檢查時 SDK 本身確實越界讀取（重現），而 ape-core 會在交給 SDK 前拒絕（修正）。
+# -MaliciousOnly：只跑異常輸入案例。-Asan 另驗 SDK 直接拒絕不完整的索引，並可讀取正常索引。
 
 param(
     [Parameter(Mandatory)] [string] $BinDir,
@@ -149,9 +148,9 @@ Check ($r.Exit -eq 1 -and $r.Json.results[0].error.id -eq "invalid_seek_table" -
 Check ((Invoke-CliJson verify $base30).Exit -eq 0) "第7項：正常的 30 秒 APE verify 通過"
 
 if ($Asan) {
-    # 重現：直接呼叫 SDK（不經過 ape-core）時，ASan 回報 seek table 的 heap-buffer-overflow
+    # 不完整的索引必須在 SDK 開啟檔案時被拒絕。
     $text = (& $seekRepro $seekShort 2>&1 | ForEach-Object { "$_" }) -join "`n"
-    Check ($LASTEXITCODE -ne 0 -and $text -match "heap-buffer-overflow") "第7項重現（ASan）：未經 ape-core 檢查時，SDK 讀取 seek table 越界（heap-buffer-overflow）"
+    Check ($LASTEXITCODE -eq 1 -and $text -match "SDK could not open" -and $text -notmatch "AddressSanitizer") "第7項（ASan）：SDK 拒絕不完整的 seek table，未回報記憶體錯誤"
     $text = (& $seekRepro $base30 2>&1 | ForEach-Object { "$_" }) -join "`n"
     Check ($LASTEXITCODE -eq 0 -and $text -notmatch "AddressSanitizer") "第7項（ASan）：正常檔案經 SDK 逐一讀取 seek table 沒有錯誤"
 }

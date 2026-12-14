@@ -140,6 +140,8 @@ if (APETagFooter.GetIsValid(true))
 
 ## 5. seek table 的配置長度與索引上限不一致（堆積越界讀取）
 
+P4 在專案使用的 SDK 13.61 中增加建立解碼器前的索引數量檢查。共用核心的前置檢查與既有錯誤識別碼仍保留。現在的 ASan 回歸確認缺少索引的檔案會由 SDK 直接拒絕，有效索引仍可讀取。以下保留早期 SDK 與應用程式的歷史紀錄。 [P4 安全審查](p4-security-review.md)
+
 **位置**：`Source/MACLib/APEHeader.cpp`，`CAPEHeader::AnalyzeCurrent`／`AnalyzeOld`／`Convert32BitSeekTable`；`Source/MACLib/APEInfo.cpp`，`CAPEInfo::GetInfo` 的 `APE_INFO_SEEK_BYTE`（以及 Old 解碼器的 `APE_INFO_SEEK_BIT`）
 
 **原因**：

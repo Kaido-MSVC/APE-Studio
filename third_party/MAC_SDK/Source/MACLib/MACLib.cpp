@@ -10,6 +10,8 @@
 #include "MD5.h"
 #include "APEInfo.h"
 #include "APETag.h"
+
+#include <limits>
 #if defined(IO_USE_WIN_FILE_IO)
     #include "WinFileIO.h"
 #elif defined(IO_USE_STD_LIB_FILE_IO)
@@ -617,58 +619,45 @@ int __stdcall VerifyFileW2(const APE::str_utfn * pInputFilename, CAPEProgressCal
             if ((pInfo->nVersionEncoder < 3980) || (pInfo->spAPEDescriptor == APE_NULL))
                 APE_THROW(APE_ERROR_UNSUPPORTED_FILE_VERSION);
 
-            // read APE header
-            CSmartPtr<unsigned char> spAPEHeader(pInfo->spAPEDescriptor->nHeaderBytes);
-            pIO->Seek(static_cast<int64>(pInfo->nJunkHeaderBytes) + static_cast<int64>(pInfo->spAPEDescriptor->nDescriptorBytes), SeekFileBegin);
-            APE_THROW_ON_ERROR(pIO->Read(spAPEHeader, pInfo->spAPEDescriptor->nHeaderBytes, &nBytesRead))
+            const auto & descriptor = *pInfo->spAPEDescriptor;
+            const int64 headerStart = static_cast<int64>(pInfo->nJunkHeaderBytes) + descriptor.nDescriptorBytes;
+            const int64 headerBytes = static_cast<int64>(descriptor.nHeaderBytes) + descriptor.nSeekTableBytes;
+            const int64 dataStart = headerStart + headerBytes;
+            const int64 fixedEnd = dataStart + descriptor.nHeaderDataBytes + descriptor.nTerminatingDataBytes;
+            const uint64 frameBytes = (static_cast<uint64>(descriptor.nAPEFrameDataBytesHigh) << 32) |
+                descriptor.nAPEFrameDataBytes;
+            if (frameBytes > static_cast<uint64>((std::numeric_limits<int64>::max)() - fixedEnd))
+                APE_THROW(APE_ERROR_INVALID_INPUT_FILE);
 
-            // read seek table
-            CSmartPtr<unsigned char> spSeekTable(pInfo->spAPEDescriptor->nSeekTableBytes);
-            ASSERT(pIO->GetPosition() == (static_cast<int64>(pInfo->nJunkHeaderBytes) + static_cast<int64>(pInfo->spAPEDescriptor->nDescriptorBytes) + static_cast<int64>(pInfo->spAPEDescriptor->nHeaderBytes)));
-            APE_THROW_ON_ERROR(pIO->Read(spSeekTable, pInfo->spAPEDescriptor->nSeekTableBytes, &nBytesRead))
-
-            // read header data
-            CSmartPtr<unsigned char> spHeader(pInfo->spAPEDescriptor->nHeaderDataBytes);
-            ASSERT(pIO->GetPosition() == (static_cast<int64>(pInfo->nJunkHeaderBytes) + static_cast<int64>(pInfo->spAPEDescriptor->nDescriptorBytes) + static_cast<int64>(pInfo->spAPEDescriptor->nHeaderBytes) + static_cast<int64>(pInfo->spAPEDescriptor->nSeekTableBytes)));
-            APE_THROW_ON_ERROR(pIO->Read(spHeader, pInfo->spAPEDescriptor->nHeaderDataBytes, &nBytesRead))
-
-            // seek to the data (we should already be there)
-            ASSERT(pIO->GetPosition() == (static_cast<int64>(pInfo->nJunkHeaderBytes) + static_cast<int64>(pInfo->spAPEDescriptor->nDescriptorBytes) + static_cast<int64>(pInfo->spAPEDescriptor->nHeaderBytes) + static_cast<int64>(pInfo->spAPEDescriptor->nSeekTableBytes) + static_cast<int64>(pInfo->spAPEDescriptor->nHeaderDataBytes)));
-
-            // add the WAV header to the MD5 first
-            MD5Helper.AddData(spHeader, pInfo->spAPEDescriptor->nHeaderDataBytes);
-
-            // bytes left
-            int64 nBytesLeft = (static_cast<int64>(pInfo->spAPEDescriptor->nAPEFrameDataBytesHigh) << 32) + static_cast<int64>(pInfo->spAPEDescriptor->nAPEFrameDataBytes) + static_cast<int64>(pInfo->spAPEDescriptor->nTerminatingDataBytes);
-            const int64 nBytesLeftOriginal = nBytesLeft;
-
-            // read in smaller chunks
-            CSmartPtr<CMACProgressHelper> spMACProgressHelper;
-            spMACProgressHelper.Assign(new CMACProgressHelper(nBytesLeft, pProgressCallback));
-
-            CSmartPtr<unsigned char> spBuffer(new unsigned char [16384], true);
-            nBytesRead = 1;
-            while ((nBytesLeft > 0) && (nBytesRead > 0))
-            {
-                const int64 nBytesToRead = APE_MIN<int64>(16384, nBytesLeft);
-                if (pIO->Read(spBuffer, nBytesToRead, &nBytesRead) != APE_ERROR_SUCCESS)
-                    APE_THROW(APE_ERROR_IO_READ);
-
-                MD5Helper.AddData(spBuffer, nBytesRead);
-                spMACProgressHelper->UpdateProgress(nBytesLeftOriginal - nBytesLeft);
-
-                nBytesLeft -= nBytesRead;
-
-                if (spMACProgressHelper->ProcessKillFlag() != APE_ERROR_SUCCESS)
-                    APE_THROW(APE_ERROR_USER_STOPPED_PROCESSING);
-            }
-
-            if (nBytesLeft != 0)
+            const int64 dataEnd = fixedEnd + static_cast<int64>(frameBytes);
+            const int64 fileSize = pIO->GetSize();
+            if (fileSize != APE_FILE_SIZE_UNDEFINED && dataEnd > fileSize)
                 APE_THROW(APE_ERROR_IO_READ);
 
-            // add the header and seek table
-            MD5Helper.AddData(spAPEHeader, pInfo->spAPEDescriptor->nHeaderBytes);
-            MD5Helper.AddData(spSeekTable, pInfo->spAPEDescriptor->nSeekTableBytes);
+            CMACProgressHelper progress(dataEnd - headerStart, pProgressCallback);
+            constexpr int64 bufferSize = 16384;
+            CSmartPtr<unsigned char> buffer(bufferSize);
+            int64 bytesProcessed = 0;
+            const auto hashRegion = [&](int64 start, int64 length) {
+                if (pIO->Seek(start, SeekFileBegin) != APE_ERROR_SUCCESS)
+                    APE_THROW(APE_ERROR_IO_READ);
+                while (length > 0)
+                {
+                    if (progress.ProcessKillFlag() != APE_ERROR_SUCCESS)
+                        APE_THROW(APE_ERROR_USER_STOPPED_PROCESSING);
+                    const int64 requested = APE_MIN<int64>(bufferSize, length);
+                    if (pIO->Read(buffer, requested, &nBytesRead) != APE_ERROR_SUCCESS || nBytesRead != requested)
+                        APE_THROW(APE_ERROR_IO_READ);
+                    MD5Helper.AddData(buffer, nBytesRead);
+                    bytesProcessed += nBytesRead;
+                    progress.UpdateProgress(bytesProcessed);
+                    length -= nBytesRead;
+                }
+            };
+
+            // 保留原有 MD5 順序：原始容器資料在前，APE 檔頭與 seek table 在後。
+            hashRegion(dataStart, dataEnd - dataStart);
+            hashRegion(headerStart, headerBytes);
 
             // get results
             unsigned char cResult[16];
@@ -678,7 +667,7 @@ int __stdcall VerifyFileW2(const APE::str_utfn * pInputFilename, CAPEProgressCal
             nFunctionRetVal = static_cast<int>(spAPEDecompress->GetInfo(IAPEDecompress::APE_INFO_MD5_MATCHES, APE_POINTER_TO_INT64(&cResult[0])));
 
             // update the progress to 100%
-            spMACProgressHelper->UpdateProgressComplete();
+            progress.UpdateProgressComplete();
         }
         catch (const intn nErrorCode)
         {

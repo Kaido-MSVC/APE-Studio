@@ -12,7 +12,7 @@ target_link_options(ctrlbreak PRIVATE /ENTRY:wmainCRTStartup)
 set_target_properties(ctrlbreak PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/reference")
 
-# SDK seek table 越界讀取的重現程式（0.1.1 第 7 項）：直接呼叫 SDK，只在 ASan 建置中執行
+# 直接驗證 SDK 讀取與拒絕錯誤 seek table 的行為，只在 ASan 測試中執行。
 add_executable(sdk_seek_repro tools/sdk_seek_repro.cpp)
 target_link_libraries(sdk_seek_repro PRIVATE MAC::MACLib)
 target_compile_options(sdk_seek_repro PRIVATE /W3 /utf-8)
@@ -32,6 +32,7 @@ set_target_properties(gui_logic_tests PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/reference")
 
 add_executable(core_tests core_tests.cpp)
+target_include_directories(core_tests PRIVATE "${PROJECT_SOURCE_DIR}/ape-core/src")
 target_link_libraries(core_tests PRIVATE APEStudio::core)
 target_compile_options(core_tests PRIVATE /W4 /permissive- /utf-8)
 target_link_options(core_tests PRIVATE /ENTRY:wmainCRTStartup)
@@ -78,12 +79,15 @@ if(APE_STUDIO_BUILD_GUI)
 endif()
 
 # 0.1.1 安全修正的回歸測試：來源保護、CLI 取消、APL 與 seek table 惡意檔、標籤寫入限制、GUI 資料處理
+if(APE_STUDIO_ASAN)
+    set(ape_security_asan_arg -Asan)
+endif()
 add_test(NAME security
     COMMAND "${APE_STUDIO_PWSH}" -NoProfile -ExecutionPolicy Bypass
             -File "${CMAKE_CURRENT_SOURCE_DIR}/security-tests.ps1"
             -BinDir "${APE_STUDIO_BIN_DIR}"
             -RefDir "${CMAKE_BINARY_DIR}/reference"
-            -WorkDir "${CMAKE_BINARY_DIR}/test-work")
+            -WorkDir "${CMAKE_BINARY_DIR}/test-work" ${ape_security_asan_arg})
 set_tests_properties(security PROPERTIES TIMEOUT 600)
 
 add_test(NAME p0_data_preservation

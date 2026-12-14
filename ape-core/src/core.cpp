@@ -528,9 +528,10 @@ OpResult verify_file(const fs::path& input, VerifyMode mode, const RunOptions& o
 
     // seek table 不完整是檔案損毀，驗證結果為 invalid（不交給 SDK，避免越界讀取）
     std::error_code ec;
+    std::optional<fs::path> linked_image;
     if (fs::is_regular_file(input, ec) && !validate_apl(input)) {
-        const auto target = apl_image_path(input).value_or(input);
-        if (auto seek_error = check_seek_table(target))
+        linked_image = apl_image_path(input);
+        if (auto seek_error = check_seek_table(linked_image ? *linked_image : input))
             return OpResult{Status::invalid, {}, *std::move(seek_error), mode};
     }
 
@@ -541,6 +542,10 @@ OpResult verify_file(const fs::path& input, VerifyMode mode, const RunOptions& o
     // 標籤範圍異常時 SDK 的完整驗證會回報不相干的錯誤（例如 input_file_too_small），直接判定為損毀
     if (auto region_error = check_tag_region(input))
         return OpResult{Status::invalid, {}, *std::move(region_error), mode};
+    if (linked_image) {
+        if (auto region_error = check_tag_region(*linked_image))
+            return OpResult{Status::invalid, {}, *std::move(region_error), mode};
+    }
 
     OpResult result;
     result.verify_mode_used =
@@ -933,7 +938,8 @@ std::optional<detail::ApeHeaderFacts> detail::read_ape_header(const fs::path& fi
         return static_cast<std::size_t>(in.gcount());
     };
 
-    // FindDescriptor：略過 ID3v2（與其後的 0 填充），再往後掃描最多 1 MB 找 "MAC " 或 "MACF"
+    // FindDescriptor：略過 ID3v2 及至多 1 MiB 的填充，再搜尋 MAC 描述區塊。
+    constexpr std::size_t kScan = 1024 * 1024;
     std::int64_t junk = 0;
     unsigned char id3[10]{};
     read_at(0, id3, sizeof(id3));
@@ -942,14 +948,24 @@ std::optional<detail::ApeHeaderFacts> detail::read_ape_header(const fs::path& fi
         const bool footer = (id3[5] & 16) != 0;
         junk = static_cast<std::int64_t>(length) + (footer ? 20 : 10);
         if (!footer) {
-            in.clear();
-            in.seekg(junk);
-            char c = 0;
-            while (in.get(c) && c == 0)
-                ++junk;
+            char padding[4096];
+            std::size_t remaining = kScan + 1;
+            for (;;) {
+                const auto count = read_at(junk, padding, std::min(sizeof(padding), remaining));
+                if (count == 0)
+                    return std::nullopt;
+                const auto end = padding + count;
+                const auto first = std::find_if(padding, end, [](char value) { return value != 0; });
+                const auto zeros = static_cast<std::size_t>(first - padding);
+                junk += static_cast<std::int64_t>(zeros);
+                remaining -= zeros;
+                if (first != end)
+                    break;
+                if (remaining == 0)
+                    return std::nullopt;
+            }
         }
     }
-    constexpr std::size_t kScan = 1024 * 1024;
     // 一般檔案的描述區塊就在開頭：先讀 4 KB，找不到才讀完整的 1 MB 範圍
     std::vector<unsigned char> window(4096);
     window.resize(read_at(junk, window.data(), window.size()));
@@ -995,12 +1011,16 @@ std::optional<detail::ApeHeaderFacts> detail::read_ape_header(const fs::path& fi
         facts.seek_elements = static_cast<int>(seek_bytes / 4);
         // 與 SDK 的 APE_INFO_FILE_INFO 相同的計算：音訊資料（含原始檔尾端資料）的結尾位置
         auto field = [&](std::size_t offset) { return static_cast<std::int64_t>(load_le32(&descriptor[offset])); };
-        facts.audio_end = junk + field(offsetof(APE::APE_DESCRIPTOR, nDescriptorBytes)) +
-                          field(offsetof(APE::APE_DESCRIPTOR, nHeaderBytes)) + seek_bytes +
-                          field(offsetof(APE::APE_DESCRIPTOR, nHeaderDataBytes)) +
-                          ((field(offsetof(APE::APE_DESCRIPTOR, nAPEFrameDataBytesHigh)) << 32) |
-                           field(offsetof(APE::APE_DESCRIPTOR, nAPEFrameDataBytes))) +
-                          field(offsetof(APE::APE_DESCRIPTOR, nTerminatingDataBytes));
+        const auto header_bytes = field(offsetof(APE::APE_DESCRIPTOR, nHeaderBytes));
+        if (descriptor_bytes >= sizeof(descriptor) && header_bytes >= static_cast<std::int64_t>(sizeof(header))) {
+            const auto frame_bytes =
+                (static_cast<std::uint64_t>(field(offsetof(APE::APE_DESCRIPTOR, nAPEFrameDataBytesHigh))) << 32) |
+                static_cast<std::uint64_t>(field(offsetof(APE::APE_DESCRIPTOR, nAPEFrameDataBytes)));
+            const auto fixed_bytes = junk + descriptor_bytes + header_bytes + seek_bytes +
+                field(offsetof(APE::APE_DESCRIPTOR, nHeaderDataBytes)) +
+                field(offsetof(APE::APE_DESCRIPTOR, nTerminatingDataBytes));
+            facts.audio_end = detail::checked_audio_end(fixed_bytes, frame_bytes);
+        }
     } else {
         // APE_HEADER_OLD：cID[4]、nVersion、nCompressionLevel、nFormatFlags、nChannels、nSampleRate、
         // nHeaderBytes、nTerminatingBytes、nTotalFrames、nFinalFrameBlocks（共 32 位元組）
@@ -1035,6 +1055,8 @@ std::optional<Error> check_seek_table(const fs::path& file)
     if (facts->seek_elements < 0 || facts->seek_elements < static_cast<std::int64_t>(facts->total_frames))
         return make_error(errc::invalid_seek_table, trf("{0} seek table entries for {1} frames: {2}", facts->seek_elements,
                                                         facts->total_frames, path_to_utf8(file)));
+    if (facts->version >= 3980 && !facts->audio_end)
+        return make_error(APE_ERROR_INVALID_INPUT_FILE, path_to_utf8(file));
     return std::nullopt;
 }
 

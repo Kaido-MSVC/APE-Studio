@@ -4,6 +4,10 @@
 
 目前狀態以 [功能矩陣](feature-matrix.tsv) 為準。P0 驗收資料保全，P1 驗收 SDK 核心，P2 補充格式、音訊規格及路徑邊界，P3 處理兩端的操作對等。後文標示為基準的段落保留 `698f7c1` 當時的觀察。 [P0 驗收紀錄](p0-data-preservation-verification.md) · [P1 驗收紀錄](p1-core-feature-verification.md) · [P2 驗收紀錄](p2-format-compatibility-verification.md)
 
+## P4 功能凍結與剩餘風險
+
+安全性修正與回歸新增了前置長度、PCM 規格、seek table、快速驗證、標籤區域及讀取資源保護證據。67 項分類維持 P3 口徑，SDK 涵蓋率 31／35、充分驗收率 29／35、已實作功能驗收覆蓋率 49／58。針對 P5 交付保留 ZIP／MSI、隨附授權及 Windows 10 若列入支援時的驗收條件。 [P4 安全審查與剩餘風險](p4-security-review.md#剩餘風險與發布判定範圍) · [P4 回歸驗收](p4-regression-verification.md)
+
 ## P3 後的範圍與缺口
 
 - 矩陣維持 67 項。SDK 功能涵蓋率 **31／35（88.6%）**，同分母的充分驗收率 **29／35（82.9%）**。已實作功能的驗收覆蓋率由 **45／58（77.6%）** 增為 **49／58（84.5%）**，補齊 U05、U06、U16、S02 的相應驗收證據。
