@@ -1,15 +1,15 @@
 # APE Studio
 
-Monkey's Audio（APE）編碼、解碼、驗證及標籤管理工具，提供 GUI（Slint）與 CLI。最新版本 0.1.1 已於 2026-12-01 正式發布（第一個公開版本），下載：[GitHub Releases](https://github.com/Kaido-MSVC/APE-Studio/releases/tag/v0.1.1)。
+Monkey's Audio（APE）編碼、解碼、驗證及標籤管理工具，提供 GUI（Slint）與 CLI。最新正式版 **1.0.0**（2026-12-14），下載：[GitHub Releases](https://github.com/Kaido-MSVC/APE-Studio/releases/tag/v1.0.0)。
 
 技術規格見 [`APE Studio 技術規格.md`](APE%20Studio%20技術規格.md)，變更紀錄見 [`CHANGELOG.md`](CHANGELOG.md)。
 
 ## 安裝與使用
 
-適用 Windows 10／11 x64。兩種版本內容相同，都已附上需要的 Microsoft Visual C++ Runtime，不需另外安裝。
+正式支援 **Windows 11 x64**（實測 Windows 11 組建 26200、NTFS）。Windows 10 未經驗收，不列入正式支援；32 位元 Windows 不支援（MSI 會拒絕安裝），ARM64 Windows 未驗證。兩種版本的程式檔案逐位元組相同，都已附上需要的 Microsoft Visual C++ Runtime，不需另外安裝。
 
 - **Portable ZIP**（`APE-Studio-<版本>-win-x64.zip`）：解壓縮到任意資料夾，執行 `ape-studio.exe`（GUI）或 `ape-studio-cli.exe`（命令列）。設定儲存在 `%APPDATA%\APE Studio`。
-- **MSI**（`APE-Studio-<版本>-win-x64-<語言>.msi`）：安裝精靈有繁體中文（zh-TW）、英文（en-US）、日文（ja-JP）三種，選一個執行即可，安裝結果相同。預設安裝到 `C:\Program Files\APE Studio`（可自訂，但不能是磁碟根目錄或 Windows 資料夾），可選擇開始功能表與桌面捷徑。安裝新版本時會原地升級並沿用原本的位置；不允許降版。解除安裝請用「設定 > 應用程式」，使用者設定會保留。
+- **MSI**（`APE-Studio-<版本>-win-x64.msi`）：英文安裝精靈（應用程式本身支援繁體中文、English、日本語）。0.1.x 的繁中、英文、日文 MSI 安裝都可直接以此 MSI 升級。預設安裝到 `C:\Program Files\APE Studio`（可自訂，但不能是磁碟根目錄或 Windows 資料夾），可選擇開始功能表與桌面捷徑。安裝新版本時會原地升級並沿用原本的位置；不允許降版。解除安裝請用「設定 > 應用程式」，使用者設定會保留。
 - 下載後可用 `SHA256SUMS.txt` 核對檔案：`Get-FileHash <檔案> -Algorithm SHA256`。
 - 安裝檔與執行檔未經數位簽章，執行時 Windows 可能顯示發行者不明的提示。
 
@@ -93,10 +93,10 @@ build.cmd release
 pwsh -File tools\package\package.ps1
 ```
 
-產物在 `dist\`：Portable ZIP、三種語言的 MSI、`SHA256SUMS.txt`。腳本會檢查 EXE 版本資源與 CMake 版本一致、以 `dumpbin /dependents` 決定要附的 VC++ Runtime DLL、產生授權文件（`tools\package\collect-licenses.ps1`）、執行 ICE 驗證，並核對 MSI 與 ZIP 內每個檔案的 SHA-256。
+產物在 `dist\`：Portable ZIP、英文 MSI、`SHA256SUMS.txt`。腳本會檢查 EXE 版本資源與 CMake 版本一致、以 `dumpbin /dependents` 決定要附的 VC++ Runtime DLL、產生授權文件（`tools\package\collect-licenses.ps1`）、執行 ICE 驗證，並核對 MSI 與 ZIP 內每個檔案的 SHA-256。
 
 - MSI 原始檔在 `installer\`（WiX 7.0.1 + WixToolset.UI.wixext 7.0.1）。
-- MSI 安裝測試：`pwsh -File tools\package\msi-test.ps1`（需系統管理員權限，會實際安裝與解除安裝）。升級測試以 `dist\previous\0.1.0\` 的正式 0.1.0 MSI 為舊版、`dist\` 的 0.1.1 為新版；測試前須先產生故障回復測試用的 MSI，步驟與人工驗收項目見 [`docs/release-verification.md`](docs/release-verification.md)。
+- MSI 安裝測試：`pwsh -File tools\package\msi-test.ps1`（需系統管理員權限，會實際安裝與解除安裝）。以 `dist\previous\0.1.0\`、`dist\previous\0.1.1\` 的六個正式歷史 MSI 為舊版、`dist\` 的 MSI 為新版；測試前須先以 `pwsh -File tools\package\package.ps1 -RollbackTest -Out dist\upgrade-test\rollback` 產生故障回復測試用的 MSI（不可發布）。步驟與結果見 [P5 封裝與安裝驗收](docs/p5-packaging-verification.md)。
 - AddressSanitizer：`asan` preset（只建置 CLI 與測試），在 VS 開發環境執行 `pwsh -File tests\security-tests.ps1 -BinDir out\build\asan\bin -RefDir out\build\asan\reference -WorkDir out\build\asan\test-work -MaliciousOnly -Asan`，只跑惡意測試檔。
 - 容量比較：[`docs/size-report.md`](docs/size-report.md)；裁減建置（只量容量，不發布）：`pwsh -File tools\build-size-trim.ps1`。
 - 應用程式圖示由 `tools\icon\make-icon.py` 產生（自行繪製，只用 Python 標準函式庫）。

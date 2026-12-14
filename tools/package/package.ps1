@@ -3,7 +3,7 @@
 # 用法：pwsh -File tools\package\package.ps1 [-BuildDir out\build\release] [-Out dist]
 # 需先以 build.cmd release 建置完成。產物：
 #   <Out>\APE-Studio-<版本>-win-x64.zip            Portable ZIP
-#   <Out>\APE-Studio-<版本>-win-x64-<語言>.msi     MSI（zh-TW、en-US、ja-JP）
+#   <Out>\APE-Studio-<版本>-win-x64.msi            MSI（單一英文安裝精靈，1.0.0 起；msi-packaging-rules 第 1、10 節）
 #   <Out>\SHA256SUMS.txt                           只含上列公開發布的檔案
 #   <Out>\stage\APE-Studio-<版本>-win-x64\        ZIP 與 MSI 共用的發布資料夾
 #   <Out>\logs\                                   ICE 驗證輸出與檢查紀錄（不發布）
@@ -11,10 +11,9 @@
 param(
     [string] $BuildDir = "out\build\release",
     [string] $Out = "dist",
-    [string[]] $Cultures = @("zh-TW", "en-US", "ja-JP"),
     # 測試用：產生會在 InstallFinalize 前故意失敗的 MSI（檔名加 -rollbacktest），用於升級故障回復測試，不可發布
     [switch] $RollbackTest,
-    # 只能與 -RollbackTest 一起使用：MSI 的版本（例如 0.1.1），讓測試 MSI 以升級方式安裝在 0.1.0 之上
+    # 只能與 -RollbackTest 一起使用：MSI 的版本（預設為 CMake 版本），讓測試 MSI 以升級方式安裝在舊版之上
     [string] $MsiVersion = ""
 )
 if ($MsiVersion -and -not $RollbackTest) { throw "-MsiVersion 只能用於 -RollbackTest" }
@@ -82,7 +81,7 @@ if (-not $RollbackTest) {
 }
 
 # --- MSI ----------------------------------------------------------------------
-# ProductCode：由版本產生的固定 GUID（UUID v5）。同版本的三種語言相同，新版本自動不同。
+# ProductCode：由版本產生的固定 GUID（UUID v5），新版本自動不同。
 function New-NameGuid([guid] $namespace, [string] $text) {
     $ns = $namespace.ToByteArray()
     [Array]::Reverse($ns, 0, 4); [Array]::Reverse($ns, 4, 2); [Array]::Reverse($ns, 6, 2)
@@ -96,8 +95,10 @@ function New-NameGuid([guid] $namespace, [string] $text) {
 $productCode = New-NameGuid "B1A0B9C0-8DD1-4116-9E10-9BA308180FCD" "APE Studio/x64/$version"
 Write-Host "ProductCode $productCode"
 
-$msis = foreach ($culture in $Cultures) {
-    $msi = Join-Path $Out $(if ($RollbackTest) { "$name-rollbacktest-$culture.msi" } else { "$name-$culture.msi" })
+# 1.0.0 起只產生英文 MSI。0.1.x 曾發布 zh-TW（1028）、en-US（1033）、ja-JP（1041）三種 MSI，
+# 因此 MajorUpgrade 仍維持 IgnoreLanguage，讓三種語言的舊版都能升級與被阻擋降版。
+$msis = foreach ($culture in @("en-US")) {
+    $msi = Join-Path $Out $(if ($RollbackTest) { "$name-rollbacktest.msi" } else { "$name.msi" })
     $testDefine = if ($RollbackTest) { @("-d", "RollbackTest=1") } else { @() }
     & wix build "installer\Package.wxs" -loc "installer\Package.$culture.wxl" -culture $culture @testDefine `
         -ext WixToolset.UI.wixext -arch x64 -nologo `
@@ -111,7 +112,7 @@ $msis = foreach ($culture in $Cultures) {
     $(if ($iceText.Count -eq 0) { "wix msi validate：沒有 ICE 錯誤或警告（$(Get-Date -Format s)）" } else { $iceText }) |
         Set-Content (Join-Path $logs "ice-$culture.txt")
     Write-Host "MSI：$msi（ICE 訊息 $(@($ice | Where-Object { $_ }).Count) 行）"
-    # Upgrade 資料表的 Language 必須為空，三種語言的 MSI 才能互相升級與阻擋降版（MajorUpgrade IgnoreLanguage）
+    # Upgrade 資料表的 Language 必須為空，0.1.x 三種語言的舊版才能升級與阻擋降版（MajorUpgrade IgnoreLanguage）
     # 在子程序查詢：Windows Installer 的 COM 物件會讓資料庫保持開啟，之後 7-Zip 無法讀取 MSI
     $query = '$i = New-Object -ComObject WindowsInstaller.Installer; ' +
              '$db = $i.GetType().InvokeMember("OpenDatabase", "InvokeMethod", $null, $i, @($args[0], 0)); ' +
@@ -122,6 +123,22 @@ $msis = foreach ($culture in $Cultures) {
     if (@($upgradeRows).Count -eq 0 -or $limited.Count -gt 0) {
         throw "$msi 的 Upgrade 資料表限定了語言（$($upgradeRows -join '; ')），跨語言升級會失效"
     }
+    # 識別資訊：UpgradeCode 必須與 0.1.x 相同、ProductLanguage 為 1033、ProductVersion 與檔名一致
+    $propQuery = '$i = New-Object -ComObject WindowsInstaller.Installer; ' +
+                 '$db = $i.GetType().InvokeMember("OpenDatabase", "InvokeMethod", $null, $i, @($args[0], 0)); ' +
+                 '$v = $db.OpenView("SELECT ``Property``, ``Value`` FROM ``Property``"); $v.Execute(); ' +
+                 'while ($r = $v.Fetch()) { $n = $r.StringData(1); if ($n -in "ProductCode","ProductVersion","UpgradeCode","ProductLanguage","Manufacturer","ProductName") { "$n=$($r.StringData(2))" } }; ' +
+                 '$si = $db.GetType().InvokeMember("SummaryInformation", "GetProperty", $null, $db, @(0)); ' +
+                 '"Template=$($si.GetType().InvokeMember("Property", "GetProperty", $null, $si, @(7)))"; ' +
+                 '"PackageCode=$($si.GetType().InvokeMember("Property", "GetProperty", $null, $si, @(9)))"; ' +
+                 '$u = $db.OpenView("SELECT ``UpgradeCode``, ``VersionMin``, ``VersionMax``, ``Attributes``, ``ActionProperty`` FROM ``Upgrade``"); $u.Execute(); ' +
+                 'while ($r = $u.Fetch()) { "Upgrade=$($r.StringData(1)) min=$($r.StringData(2)) max=$($r.StringData(3)) attr=$($r.IntegerData(4)) $($r.StringData(5))" }'
+    $props = @(& pwsh -NoProfile -Command "& { $propQuery }" ([string]$msi))
+    $props | Set-Content (Join-Path $logs "msi-identity-$culture.txt")
+    $expect = @("UpgradeCode={495997D4-69F9-4D12-9185-356104593308}", "ProductLanguage=1033", "ProductVersion=$version",
+                "ProductCode={$productCode}", "Template=x64;1033")
+    $bad = @($expect | Where-Object { $props -notcontains $_ })
+    if ($bad.Count -gt 0) { throw "$msi 的識別資訊不符：$($bad -join '; ')（實際 $($props -join '; ')）" }
     $msi
 }
 

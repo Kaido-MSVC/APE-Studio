@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 4.5)
 
 project(APEStudio
-    VERSION 0.1.1
+    VERSION 1.0.0
     DESCRIPTION "Monkey's Audio (APE) encoder, decoder and tag manager"
     LANGUAGES C CXX)
 

@@ -1,4 +1,4 @@
-# APE Studio 技術規格 v0.1.1
+# APE Studio 技術規格 v1.0.0
 
 ## 1. 專案定位
 
@@ -578,10 +578,10 @@ Slint 為多重授權，須在正式發布前選定一種並記錄於 THIRD_PART
 - **版本一致**：CMake `project(VERSION)` 為唯一來源；`cmake/version.rc.in` 產生兩個 EXE 的 VERSIONINFO（CompanyName `Kaido-MSVC`）與圖示；封裝腳本檢查 EXE 版本與 CMake 一致後才封裝，MSI ProductVersion 與檔名使用同一個版本。
 - **發布資料夾**：ZIP 與 MSI 使用同一份（執行檔、`slint_cpp.dll`、VC++ Runtime、`LICENSE`、`THIRD_PARTY_NOTICES.txt`、`licenses/`、`README.md`、`CHANGELOG.md`、`docs/cli.md`）；腳本核對 MSI 內每個檔案的 SHA-256 都與 ZIP 相同。
 - **MSI**：WiX 7.0.1 + WixToolset.UI.wixext 7.0.1；perMachine，預設 `Program Files\APE Studio`，可自訂位置（磁碟根目錄與 Windows 資料夾之下會被拒絕）；`WixUI_FeatureTree`（歡迎、MIT 授權、功能與位置、確認、進度、完成）；功能：主程式（必要）、開始功能表捷徑、桌面捷徑（預設都安裝）；完成畫面的「啟動 APE Studio」在 UI 序列執行，以使用者一般權限啟動。
-- **升級**：UpgradeCode 固定為 `{495997D4-69F9-4D12-9185-356104593308}`，不得變更。ProductCode 由版本產生（UUID v5，名稱空間 `B1A0B9C0-8DD1-4116-9E10-9BA308180FCD`，名稱 `APE Studio/x64/<版本>`）。`MajorUpgrade` 排在 `InstallInitialize` 之後（舊版移除與新版安裝在同一交易內，失敗整體回復）；`IgnoreLanguage="yes"`，三種語言的 MSI 互相升級、互相阻擋降版（預設值只找同語言的舊版，msi-test 實測發現後修正）；預設阻擋降版，不允許同版本 MajorUpgrade。安裝位置記在 `HKLM\Software\Kaido-MSVC\APE Studio\InstallFolder`，升級時沿用。
-- **安裝精靈語言**：Windows Installer 沒有依顯示語言自動套用內嵌語言轉換的正式機制，因此提供 zh-TW、en-US、ja-JP 三個獨立 MSI（自訂文字在 `installer/Package.<語言>.wxl`）。同版本三者 ProductCode 相同，Windows Installer 會擋下同版本的另一種語言（1638），不會產生重複的產品登錄；不同版本之間可跨語言升級。
+- **升級**：UpgradeCode 固定為 `{495997D4-69F9-4D12-9185-356104593308}`，不得變更。ProductCode 由版本產生（UUID v5，名稱空間 `B1A0B9C0-8DD1-4116-9E10-9BA308180FCD`，名稱 `APE Studio/x64/<版本>`）。`MajorUpgrade` 排在 `InstallInitialize` 之後（舊版移除與新版安裝在同一交易內，失敗整體回復）；`IgnoreLanguage="yes"`，0.1.x 三種語言的 MSI 都能升級到新版、並被阻擋降版（預設值只找同語言的舊版，msi-test 實測發現後修正）；預設阻擋降版，不允許同版本 MajorUpgrade。安裝位置記在 `HKLM\Software\Kaido-MSVC\APE Studio\InstallFolder`，升級時沿用。
+- **安裝精靈語言**：1.0.0 起依 `D:\tools\msi-packaging-rules.md` 第 1 節只提供一個英文 MSI（`APE-Studio-<版本>-win-x64.msi`，ProductLanguage 1033，自訂文字在 `installer/Package.en-US.wxl`）；應用程式的多國語言與安裝程式語言分離。0.1.0、0.1.1 曾發布 zh-TW（1028）、en-US（1033）、ja-JP（1041）三種 MSI，因此 `IgnoreLanguage="yes"` 保留，六個歷史 MSI 都能升級到 1.0.0 並被阻擋降版。封裝腳本檢查 UpgradeCode、ProductLanguage、ProductVersion、ProductCode 與 Template（`x64;1033`），紀錄在 `dist\logs\msi-identity-en-US.txt`。
 - **授權文件**：`tools\package\collect-licenses.ps1` 依 release 建置實際的 Cargo 參數執行 `cargo tree -e normal,no-proc-macro`，原樣複製每個 Rust 套件附的授權檔；Skia 與其預建檔可能包含的第三方程式庫保守列入；SPDX 條文取自 `D:\licenses`。
-- **測試用建置**（不可發布）：`-RollbackTest -MsiVersion 0.1.1` 產生在 `InstallFinalize` 前故意失敗的 MSI，用於升級故障回復測試；升級測試的 0.1.1 以暫時修改 CMake 版本建置，測試後改回。
+- **測試用建置**（不可發布）：`-RollbackTest -Out dist\upgrade-test\rollback` 產生在 `InstallFinalize` 前故意失敗的 MSI（`APE-Studio-<版本>-win-x64-rollbacktest.msi`，不產生 ZIP），用於升級故障回復測試。升級測試的舊版一律使用 `dist\previous\<版本>\` 的正式發布 MSI。
 
 ## 12. 專案限制
 
@@ -681,3 +681,13 @@ Slint 為多重授權，須在正式發布前選定一種並記錄於 THIRD_PART
 | 7 | CLI `tag` 批次在處理每個檔案前檢查 Ctrl+C，取消時結束代碼 130。 |
 | 9 | 新增 `security` 測試組與 `asan` preset（AddressSanitizer，只跑惡意測試檔）。 |
 | 11 | 0.1.0 的產物移到 `dist\previous\0.1.0\` 作為升級測試的舊版；MSI 升級測試改為正式 0.1.0 → 正式 0.1.1。 |
+
+### v1.0.0 修訂（2026-12-14，正式版）
+
+版本號升為 v1.0.0。P0～P4 的功能與安全修正見 `CHANGELOG.md` 與各階段驗收文件；本次修訂只涵蓋封裝。
+
+| 章節 | 修訂 |
+|---|---|
+| 11.3 | MSI 改為單一英文 `APE-Studio-<版本>-win-x64.msi`；保留 UpgradeCode 與 `IgnoreLanguage`，讓 0.1.x 三種語言的 MSI 都能升級；封裝腳本新增 MSI 識別資訊檢查。 |
+| 11.3 | 故障回復測試 MSI 改以 `-RollbackTest` 產生（檔名 `-rollbacktest.msi`）；0.1.1 產物移到 `dist\previous\0.1.1\` 作為升級測試的舊版。 |
+| 1 | 目標平台維持 Windows 11 x64（不變），1.0.0 以此為正式支援平台；Windows 10 未經驗收，不列入正式支援。 |

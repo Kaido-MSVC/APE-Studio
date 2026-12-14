@@ -2,8 +2,9 @@
 <!--
   APE Studio MSI（WiX 7.0.1 + WixToolset.UI.wixext 7.0.1）。依 D:\tools\msi-packaging-rules.md：
   - perMachine，預設安裝到 Program Files\APE Studio，可自訂位置；升級時沿用原安裝位置。
-  - UpgradeCode 固定；ProductCode 由 tools\package\package.ps1 依版本產生（同版本的三種語言相同，
-    因此不同語言的同版本會由 Windows Installer 擋下，避免重複的產品登錄）。
+  - UpgradeCode 固定；ProductCode 由 tools\package\package.ps1 依版本產生。
+  - 1.0.0 起只建置英文 MSI（installer\Package.en-US.wxl，ProductLanguage 1033）。0.1.x 曾發布
+    zh-TW（1028）、en-US（1033）、ja-JP（1041）三種 MSI，仍需由本 MSI 升級並阻擋降版。
   - MajorUpgrade 排在 InstallInitialize 之後：舊版移除與新版安裝在同一個交易內，失敗時整體回復。
   - 預設阻擋降版，不允許同版本 MajorUpgrade。
   - 使用者設定（%APPDATA%\APE Studio）不屬於安裝內容，解除安裝時保留。
@@ -21,8 +22,8 @@
            Compressed="yes">
     <SummaryInformation Description="!(loc.PackageDescription)" Manufacturer="Kaido-MSVC" />
 
-    <!-- IgnoreLanguage：三種語言的 MSI 互相升級與阻擋降版。預設（no）會在 Upgrade 資料表填入本 MSI 的語言，
-         只找得到同語言的舊版，跨語言升級會變成並存安裝（2026-11-29 msi-test C2 實測發現）。 -->
+    <!-- IgnoreLanguage：讓 0.1.x 的三種語言 MSI 都能升級到本版並被阻擋降版。預設（no）會在 Upgrade 資料表
+         填入本 MSI 的語言，只找得到同語言的舊版，跨語言升級會變成並存安裝（2026-11-29 msi-test C2 實測發現）。 -->
     <MajorUpgrade Schedule="afterInstallInitialize" IgnoreLanguage="yes"
                   DowngradeErrorMessage="!(loc.DowngradeError)" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
